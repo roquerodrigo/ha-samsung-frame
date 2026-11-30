@@ -4,6 +4,8 @@ import json
 import tomllib
 from pathlib import Path
 
+from packaging.requirements import Requirement
+
 REPO_ROOT = Path(__file__).parent.parent
 MANIFEST_PATH = REPO_ROOT / "custom_components" / "samsung_frame" / "manifest.json"
 PYPROJECT_PATH = REPO_ROOT / "pyproject.toml"
@@ -29,9 +31,16 @@ def _dev_group_requirement() -> str:
     )
 
 
-def test_manifest_requires_at_least_the_version_the_tests_run_against():
+def test_manifest_requirement_is_a_floor():
+    assert str(Requirement(_manifest_requirement()).specifier).startswith(">=")
+
+
+def test_manifest_floor_accepts_the_version_the_tests_run_against():
+    # The floor only has to admit the tested release: raising it on every
+    # library release would force upgrades the integration does not need and
+    # fail each Dependabot bump, which can only touch pyproject.toml.
     tested_version = _dev_group_requirement().split("==", 1)[1]
-    assert _manifest_requirement() == f"{LIBRARY_NAME}>={tested_version}"
+    assert Requirement(_manifest_requirement()).specifier.contains(tested_version)
 
 
 def test_dev_group_pins_the_library_exactly():
