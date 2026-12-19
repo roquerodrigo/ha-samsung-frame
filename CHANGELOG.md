@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.1.0](https://github.com/roquerodrigo/ha-samsung-frame/compare/v1.0.2...v1.1.0) (2026-12-19)
+
+Uploading under an existing artwork name now replaces the previous one, and a new button deletes all your photos from the TV.
+
+### New features
+
+- The upload_artwork action has a new replace option, on by default, that deletes earlier artworks with the same name once the new one is on the TV, so a picture refreshed repeatedly no longer fills its storage. ([#33](https://github.com/roquerodrigo/ha-samsung-frame/pull/33))
+- A new Delete all photos button removes every picture under My Photos on the TV, together with the names Home Assistant keeps for them, and leaves Art Store artworks untouched. ([#33](https://github.com/roquerodrigo/ha-samsung-frame/pull/33))
+
 ## [1.0.2](https://github.com/roquerodrigo/ha-samsung-frame/compare/v1.0.1...v1.0.2) (2026-11-16)
 
 ### Bug fixes
