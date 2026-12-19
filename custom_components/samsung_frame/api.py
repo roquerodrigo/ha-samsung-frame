@@ -16,7 +16,9 @@ from websocket import WebSocketException
 
 from .const import (
     CLIENT_NAME,
+    DELETE_TIMEOUT_SECONDS,
     LOGGER,
+    MY_PHOTOS_CATEGORY,
     PAIRING_TIMEOUT_SECONDS,
     REQUEST_TIMEOUT_SECONDS,
     UPLOAD_TIMEOUT_SECONDS,
@@ -198,6 +200,18 @@ class SamsungFrameApiClient:
         async with self._lock:
             await self._hass.async_add_executor_job(self._delete_artwork, content_id)
 
+    async def async_delete_photos(self, content_ids: frozenset[str]) -> tuple[str, ...]:
+        """Delete those of the given photos still on the TV, returning them."""
+        async with self._lock:
+            return await self._hass.async_add_executor_job(
+                self._delete_photos, content_ids
+            )
+
+    async def async_delete_all_photos(self) -> tuple[str, ...]:
+        """Delete every photo under My Photos and return their content ids."""
+        async with self._lock:
+            return await self._hass.async_add_executor_job(self._delete_photos, None)
+
     def _get_device_info(self) -> SamsungFrameDeviceInfo:
         with _translated_errors("read the device information"):
             rest = SamsungTVRest(self._host, WEBSOCKET_PORT, REQUEST_TIMEOUT_SECONDS)
@@ -277,6 +291,31 @@ class SamsungFrameApiClient:
         if not deleted:
             msg = f"Failed to delete the artwork: the TV kept {content_id}"
             raise SamsungFrameApiClientError(msg)
+
+    def _delete_photos(self, content_ids: frozenset[str] | None) -> tuple[str, ...]:
+        """
+        Delete the photos in ``content_ids``, or all of them when ``None``.
+
+        Only what the TV still lists is sent, so an artwork removed on the TV
+        itself does not make the whole deletion fail.
+        """
+        with self._art_connection(
+            "delete the artworks", timeout=DELETE_TIMEOUT_SECONDS
+        ) as art:
+            listed = (
+                str(artwork["content_id"])
+                for artwork in art.available(MY_PHOTOS_CATEGORY)
+            )
+            doomed = tuple(
+                content_id
+                for content_id in listed
+                if content_ids is None or content_id in content_ids
+            )
+            deleted = not doomed or art.delete_list(doomed)
+        if not deleted:
+            msg = "Failed to delete the artworks: the TV kept them"
+            raise SamsungFrameApiClientError(msg)
+        return doomed
 
     @contextmanager
     def _art_connection(

@@ -79,6 +79,7 @@ async def test_adopt_moves_the_entry_device_and_entities(
     assert {entity.entity_id for entity in moved_entities} == entity_ids
     assert {entity.unique_id for entity in moved_entities} == {
         f"{UPDATED_DEVICE_ID}_art_mode",
+        f"{UPDATED_DEVICE_ID}_delete_all_photos",
         f"{UPDATED_DEVICE_ID}_current_artwork",
     }
 

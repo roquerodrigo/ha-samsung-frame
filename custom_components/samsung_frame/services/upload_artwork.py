@@ -20,6 +20,7 @@ from .const import (
     ATTR_MATTE_COLOR,
     ATTR_MATTE_STYLE,
     ATTR_NAME,
+    ATTR_REPLACE,
     ATTR_SHOW,
     MATTE_COLORS,
     MATTE_STYLE_NONE,
@@ -29,6 +30,8 @@ from .loaded_entry import loaded_entry_data
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse
+
+    from ..data import SamsungFrameData
 
 UPLOAD_ARTWORK_SCHEMA: probatio.Schema = probatio.Schema(
     {
@@ -44,6 +47,7 @@ UPLOAD_ARTWORK_SCHEMA: probatio.Schema = probatio.Schema(
         ),
         probatio.Optional(ATTR_SHOW, default=True): cv.boolean,
         probatio.Optional(ATTR_NAME): cv.string,
+        probatio.Optional(ATTR_REPLACE, default=True): cv.boolean,
     },
 )
 
@@ -57,7 +61,12 @@ class SamsungFrameUploadArtworkService:
         self._image_loader = SamsungFrameArtworkImageLoader(hass)
 
     async def async_handle(self, call: ServiceCall) -> ServiceResponse:
-        """Upload and name the image, optionally show it, and return its id."""
+        """
+        Upload and name the image, optionally show it, and return its id.
+
+        With ``replace``, the artworks that carried the same name are deleted
+        only after the new one is on the TV, so the screen never goes blank.
+        """
         data = loaded_entry_data(self._hass, call.data[ATTR_CONFIG_ENTRY_ID])
         media_content_id: str = call.data[ATTR_IMAGE]["media_content_id"]
         image = await self._image_loader.async_load(media_content_id)
@@ -77,11 +86,43 @@ class SamsungFrameUploadArtworkService:
             call.data[ATTR_IMAGE].get("metadata", {}).get("title"),
         )
         if name:
+            replaced = (
+                _other_artworks_named(data, name, content_id)
+                if call.data[ATTR_REPLACE]
+                else ()
+            )
             await data.artwork_names.async_set(content_id, name)
+            if replaced:
+                await self._async_delete_replaced(data, replaced, name)
         await data.coordinator.async_request_refresh()
         if not call.return_response:
             return None
         return {ATTR_CONTENT_ID: content_id, ATTR_NAME: name}
+
+    async def _async_delete_replaced(
+        self, data: SamsungFrameData, replaced: tuple[str, ...], name: str
+    ) -> None:
+        try:
+            await data.client.async_delete_photos(frozenset(replaced))
+        except SamsungFrameApiClientError as exception:
+            await data.coordinator.async_request_refresh()
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="replace_failed",
+                translation_placeholders={"name": name},
+            ) from exception
+        await data.artwork_names.async_remove_many(replaced)
+
+
+def _other_artworks_named(
+    data: SamsungFrameData, name: str, content_id: str
+) -> tuple[str, ...]:
+    """Return the artworks an upload named ``name`` replaces."""
+    return tuple(
+        previous_id
+        for previous_id in data.artwork_names.content_ids_named(name)
+        if previous_id != content_id
+    )
 
 
 def _matte_id(style: str, color: str) -> str:

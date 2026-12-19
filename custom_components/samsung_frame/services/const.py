@@ -14,6 +14,7 @@ ATTR_MATTE_COLOR: str = "matte_color"
 ATTR_SHOW: str = "show"
 ATTR_CONTENT_ID: str = "content_id"
 ATTR_NAME: str = "name"
+ATTR_REPLACE: str = "replace"
 
 MATTE_STYLE_NONE: str = "none"
 MATTE_STYLES: tuple[str, ...] = (

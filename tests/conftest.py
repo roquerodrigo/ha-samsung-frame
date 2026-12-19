@@ -47,6 +47,8 @@ def mock_api_client(device_info: dict, art_state: dict) -> Generator:
         instance.async_upload_artwork = AsyncMock(return_value="MY_F0020")
         instance.async_select_artwork = AsyncMock(return_value=None)
         instance.async_delete_artwork = AsyncMock(return_value=None)
+        instance.async_delete_photos = AsyncMock(return_value=())
+        instance.async_delete_all_photos = AsyncMock(return_value=())
         yield instance
 
 

@@ -320,3 +320,105 @@ async def test_blank_rename_goes_back_to_the_content_id(hass, setup_integration)
     )
     assert names.get("MY_F0004") is None
     assert hass.states.get("sensor.living_room_tv_current_artwork").state == "MY_F0004"
+
+
+async def _upload_named(hass, entry, name, *, replace):
+    return await _call(
+        hass,
+        "upload_artwork",
+        {
+            "config_entry_id": entry.entry_id,
+            "image": MEDIA,
+            "name": name,
+            "replace": replace,
+        },
+        return_response=True,
+    )
+
+
+async def test_upload_replaces_the_artworks_with_the_same_name(
+    hass, setup_integration, mock_api_client, image_loader
+):
+    names = setup_integration.runtime_data.artwork_names
+    await names.async_set("MY_F0010", "dashboard")
+    await names.async_set("MY_F0011", "dashboard")
+    await names.async_set("MY_F0012", "Garden")
+    mock_api_client.async_delete_photos.return_value = ("MY_F0010",)
+    response = await _upload_named(hass, setup_integration, "dashboard", replace=True)
+    assert response == {"content_id": "MY_F0020", "name": "dashboard"}
+    mock_api_client.async_delete_photos.assert_awaited_once_with(
+        frozenset({"MY_F0010", "MY_F0011"})
+    )
+    assert names.content_ids_named("dashboard") == ("MY_F0020",)
+    assert names.get("MY_F0012") == "Garden"
+
+
+async def test_upload_replaces_by_default(
+    hass, setup_integration, mock_api_client, image_loader
+):
+    names = setup_integration.runtime_data.artwork_names
+    await names.async_set("MY_F0010", "dashboard")
+    await _call(
+        hass,
+        "upload_artwork",
+        {
+            "config_entry_id": setup_integration.entry_id,
+            "image": MEDIA,
+            "name": "dashboard",
+        },
+    )
+    mock_api_client.async_delete_photos.assert_awaited_once_with(
+        frozenset({"MY_F0010"})
+    )
+
+
+async def test_upload_keeps_the_same_name_without_replace(
+    hass, setup_integration, mock_api_client, image_loader
+):
+    names = setup_integration.runtime_data.artwork_names
+    await names.async_set("MY_F0010", "dashboard")
+    await _upload_named(hass, setup_integration, "dashboard", replace=False)
+    mock_api_client.async_delete_photos.assert_not_awaited()
+    assert names.content_ids_named("dashboard") == ("MY_F0010", "MY_F0020")
+
+
+async def test_replace_never_deletes_the_new_upload(
+    hass, setup_integration, mock_api_client, image_loader
+):
+    names = setup_integration.runtime_data.artwork_names
+    await names.async_set("MY_F0020", "dashboard")
+    await _upload_named(hass, setup_integration, "dashboard", replace=True)
+    mock_api_client.async_delete_photos.assert_not_awaited()
+
+
+async def test_replace_without_a_name_deletes_nothing(
+    hass, setup_integration, mock_api_client, image_loader
+):
+    await _call(
+        hass,
+        "upload_artwork",
+        {
+            "config_entry_id": setup_integration.entry_id,
+            "image": {
+                "media_content_id": "https:///",
+                "media_content_type": "image/jpeg",
+            },
+            "replace": True,
+        },
+    )
+    mock_api_client.async_delete_photos.assert_not_awaited()
+
+
+async def test_failed_replace_keeps_both_names(
+    hass, setup_integration, mock_api_client, image_loader
+):
+    names = setup_integration.runtime_data.artwork_names
+    await names.async_set("MY_F0010", "dashboard")
+    mock_api_client.async_delete_photos.side_effect = (
+        SamsungFrameApiClientCommunicationError("down")
+    )
+    with pytest.raises(HomeAssistantError) as error:
+        await _upload_named(hass, setup_integration, "dashboard", replace=True)
+    assert error.value.translation_key == "replace_failed"
+    assert error.value.translation_placeholders == {"name": "dashboard"}
+    assert names.content_ids_named("dashboard") == ("MY_F0010", "MY_F0020")
