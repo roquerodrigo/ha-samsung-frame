@@ -56,6 +56,11 @@
         }
     },
     "entity": {
+        "button": {
+            "delete_all_photos": {
+                "name": "Delete all photos"
+            }
+        },
         "sensor": {
             "current_artwork": {
                 "name": "Current artwork",
@@ -136,6 +141,10 @@
                 "name": {
                     "name": "Name",
                     "description": "Name Home Assistant shows for the artwork. Defaults to the title picked in the media browser or to the file name."
+                },
+                "replace": {
+                    "name": "Replace",
+                    "description": "Delete the artworks that already have the same name once the new one is on the TV, so uploading again updates the picture instead of filling the storage of the TV. Turn it off to keep them."
                 }
             }
         },
@@ -220,6 +229,12 @@
         },
         "image_download_failed": {
             "message": "Failed to download the image."
+        },
+        "replace_failed": {
+            "message": "The artwork was uploaded, but the previous artworks named {name} could not be deleted from the TV."
+        },
+        "delete_all_photos_failed": {
+            "message": "Failed to delete the photos from the TV."
         }
     }
 }

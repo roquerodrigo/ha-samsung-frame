@@ -40,6 +40,25 @@ async def test_remove_forgets_the_name(hass, hass_storage):
     assert hass_storage["samsung_frame.entry.artwork_names"]["data"] == {"names": {}}
 
 
+async def test_content_ids_named_lists_every_artwork_with_the_name(hass, hass_storage):
+    names = SamsungFrameArtworkNames(hass, "entry")
+    await names.async_load()
+    await names.async_set("MY_F0017", "dashboard")
+    await names.async_set("MY_F0018", "Sunrise")
+    await names.async_set("MY_F0019", "dashboard")
+    assert names.content_ids_named("dashboard") == ("MY_F0017", "MY_F0019")
+    assert names.content_ids_named("Garden") == ()
+
+
+async def test_remove_many_forgets_every_name(hass, hass_storage):
+    names = SamsungFrameArtworkNames(hass, "entry")
+    await names.async_load()
+    await names.async_set("MY_F0017", "dashboard")
+    await names.async_set("MY_F0018", "Sunrise")
+    await names.async_remove_many(("MY_F0017", "MY_F0018", "MY_F0099"))
+    assert hass_storage["samsung_frame.entry.artwork_names"]["data"] == {"names": {}}
+
+
 async def test_names_survive_a_reload(hass, setup_integration):
     await setup_integration.runtime_data.artwork_names.async_set("MY_F0004", "Sunrise")
     await hass.config_entries.async_reload(setup_integration.entry_id)

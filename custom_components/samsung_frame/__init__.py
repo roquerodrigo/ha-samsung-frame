@@ -26,7 +26,7 @@ if TYPE_CHECKING:
 
     from .data import SamsungFrameConfigData, SamsungFrameConfigEntry
 
-PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.SWITCH]
+PLATFORMS: list[Platform] = [Platform.BUTTON, Platform.SENSOR, Platform.SWITCH]
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 

@@ -23,7 +23,8 @@ TV on your local network, so nothing goes through the SmartThings cloud.
 - Turn Art Mode on and off, and see which artwork the TV is showing.
 - Give every artwork a readable name instead of the ID the TV assigns, such as
   `MY_F0017`. Uploads are named after the picture they came from.
-- Select or delete any artwork in the collection of the TV.
+- Select or delete any artwork in the collection of the TV, replace a picture
+  you upload again under the same name, or clear all your photos at once.
 - Works next to the Samsung Smart TV integration of Home Assistant. A TV that
   is already paired with it accepts this integration without asking again.
 
@@ -88,8 +89,9 @@ Open the integration and select **Configure**.
 |-----------------|--------|-------------------------------------------------------------------------------------------|
 | Art mode        | Switch | On while the TV shows art. Turn it on or off to switch between art and regular TV.        |
 | Current artwork | Sensor | The name of the selected artwork, or its content ID when it has no name. The **Content ID** attribute always holds the ID. |
+| Delete all photos | Button | Deletes every picture under **My Photos** on the TV, together with the names Home Assistant keeps for them. Art Store artworks stay. It sits among the configuration entities of the device, so it does not show up on dashboards generated automatically. |
 
-Both entities are unavailable while the TV is off.
+The entities are unavailable while the TV is off.
 
 ## Reframed Gallery
 
@@ -130,6 +132,7 @@ the TV and returns its content ID.
 | Matte color | `matte_color`     | no       | `polar`   | `polar`, `black`, `neutral`, `antique`, `warm`, `sand`, `seafoam`, `sage`, `burgandy`, `navy`, `apricot`, `byzantine`, `lavender`, `redorange`, `skyblue` or `turquoise`. Ignored when the style is `none`. |
 | Show        | `show`            | no       | `true`    | Show the picture on the TV right after the upload. |
 | Name        | `name`            | no       |           | The name Home Assistant shows for the artwork. Without it, the title picked in the media browser is used, then the file name. |
+| Replace     | `replace`         | no       | `true`    | Delete the artworks that already have the same name, once the new one is on the TV. Turn it off to keep them. |
 
 ```yaml
 action: samsung_frame.upload_artwork
@@ -147,6 +150,24 @@ The response holds the content ID and the name of the new artwork
 (`uploaded.content_id` and `uploaded.name`). Home Assistant sends the picture
 as it is, without resizing or cropping, so pictures in the 16:9 format of the
 screen look best.
+
+Uploading a picture under a name that is already in use replaces the previous
+artwork, so a picture refreshed over and over, such as a dashboard rendered
+every few minutes, only needs a fixed name to stay a single artwork instead of
+filling the storage of the TV. The previous picture is deleted only after the
+new one is on the TV, so with `show` on the screen never goes blank. Only
+artworks named by Home Assistant are replaced. Set `replace` to `false` to keep
+every upload.
+
+```yaml
+action: samsung_frame.upload_artwork
+data:
+  config_entry_id: 01J0000000000000000000000
+  image:
+    media_content_id: http://192.168.1.10:10000/dashboard.png
+    media_content_type: image/png
+  name: Dashboard
+```
 
 ### Select artwork
 
@@ -203,9 +224,9 @@ data:
   content_id: MY_F0001
 ```
 
-To change a daily picture without filling the storage of the TV, keep the
-content ID returned by Upload artwork and delete that artwork before the next
-upload.
+To change a recurring picture without filling the storage of the TV, upload it
+with a fixed name. To clear the storage at once, press
+**Delete all photos**.
 
 ## How it works
 

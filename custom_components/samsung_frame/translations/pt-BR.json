@@ -56,6 +56,11 @@
         }
     },
     "entity": {
+        "button": {
+            "delete_all_photos": {
+                "name": "Excluir todas as fotos"
+            }
+        },
         "sensor": {
             "current_artwork": {
                 "name": "Obra atual",
@@ -136,6 +141,10 @@
                 "name": {
                     "name": "Nome",
                     "description": "Nome que o Home Assistant mostra para a obra. Por padrão, o título escolhido no navegador de mídia ou o nome do arquivo."
+                },
+                "replace": {
+                    "name": "Substituir",
+                    "description": "Exclui as obras que já têm o mesmo nome assim que a nova estiver na TV, para que um novo envio atualize a imagem em vez de encher o armazenamento da TV. Desative para mantê-las."
                 }
             }
         },
@@ -220,6 +229,12 @@
         },
         "image_download_failed": {
             "message": "Falha ao baixar a imagem."
+        },
+        "replace_failed": {
+            "message": "A obra foi enviada, mas não foi possível excluir da TV as obras anteriores chamadas {name}."
+        },
+        "delete_all_photos_failed": {
+            "message": "Falha ao excluir as fotos da TV."
         }
     }
 }

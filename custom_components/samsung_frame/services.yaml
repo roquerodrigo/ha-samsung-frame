@@ -57,6 +57,10 @@ upload_artwork:
       example: "Impression, Sunrise (Claude Monet)"
       selector:
         text:
+    replace:
+      default: true
+      selector:
+        boolean:
 select_artwork:
   fields:
     config_entry_id:

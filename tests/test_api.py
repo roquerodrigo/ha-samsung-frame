@@ -15,6 +15,8 @@ from custom_components.samsung_frame.api import (
 )
 from custom_components.samsung_frame.const import (
     CLIENT_NAME,
+    DELETE_TIMEOUT_SECONDS,
+    MY_PHOTOS_CATEGORY,
     PAIRING_TIMEOUT_SECONDS,
     REQUEST_TIMEOUT_SECONDS,
     UPLOAD_TIMEOUT_SECONDS,
@@ -50,6 +52,11 @@ def art():
         instance.get_current.return_value = {"content_id": "MY_F0004"}
         instance.upload.return_value = "MY_F0020"
         instance.delete.return_value = True
+        instance.available.return_value = [
+            {"content_id": "MY_F0004", "category_id": "MY-C0002"},
+            {"content_id": "MY_F0005", "category_id": "MY-C0002"},
+        ]
+        instance.delete_list.return_value = True
         instance.art_class = art_class
         yield instance
 
@@ -327,6 +334,40 @@ async def test_delete_artwork_kept_by_tv_is_api_error(hass, art):
     art.delete.return_value = False
     with pytest.raises(SamsungFrameApiClientError):
         await _client(hass).async_delete_artwork("MY_F0004")
+
+
+async def test_delete_photos_skips_those_no_longer_on_the_tv(hass, art):
+    deleted = await _client(hass).async_delete_photos(
+        frozenset({"MY_F0005", "MY_F0009"})
+    )
+    assert deleted == ("MY_F0005",)
+    art.available.assert_called_once_with(MY_PHOTOS_CATEGORY)
+    art.delete_list.assert_called_once_with(("MY_F0005",))
+    assert art.art_class.call_args.kwargs["timeout"] == DELETE_TIMEOUT_SECONDS
+
+
+async def test_delete_photos_already_gone_sends_nothing(hass, art):
+    deleted = await _client(hass).async_delete_photos(frozenset({"MY_F0009"}))
+    assert deleted == ()
+    art.delete_list.assert_not_called()
+
+
+async def test_delete_all_photos(hass, art):
+    deleted = await _client(hass).async_delete_all_photos()
+    assert deleted == ("MY_F0004", "MY_F0005")
+    art.delete_list.assert_called_once_with(("MY_F0004", "MY_F0005"))
+
+
+async def test_delete_photos_kept_by_tv_is_api_error(hass, art):
+    art.delete_list.return_value = False
+    with pytest.raises(SamsungFrameApiClientError):
+        await _client(hass).async_delete_all_photos()
+
+
+async def test_delete_photos_unexpected_listing_is_api_error(hass, art):
+    art.available.return_value = [{"category_id": "MY-C0002"}]
+    with pytest.raises(SamsungFrameApiClientError):
+        await _client(hass).async_delete_all_photos()
 
 
 def _hang_until_aborted(channel: MagicMock, seconds: float) -> None:
