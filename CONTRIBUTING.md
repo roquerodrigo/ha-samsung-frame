@@ -13,8 +13,8 @@ with:
   the address, the name and the identifiers of the TV are redacted) and the
   relevant log lines.
 
-Debug logs of the `samsungtvws` library contain the pairing token. Remove it
-before you attach a log.
+Logs of the `samsungtvws` library contain the pairing token, at the debug level
+and, for a new token, also at the info level. Remove it before you attach a log.
 
 ## Development setup
 

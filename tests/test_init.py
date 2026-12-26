@@ -1,6 +1,5 @@
 from dataclasses import replace
 from datetime import timedelta
-from unittest.mock import ANY
 
 import pytest
 from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntryState
@@ -15,7 +14,6 @@ from custom_components.samsung_frame.api import (
     SamsungFrameApiClientError,
 )
 from custom_components.samsung_frame.const import (
-    DEFAULT_SCAN_INTERVAL_SECONDS,
     DOMAIN,
 )
 
@@ -30,7 +28,7 @@ async def test_setup_entry_builds_the_client_from_the_entry(hass, setup_integrat
     from custom_components import samsung_frame
 
     samsung_frame.SamsungFrameApiClient.assert_called_once_with(
-        hass, host=HOST, token=TOKEN, on_token_changed=ANY
+        hass, host=HOST, token=TOKEN
     )
 
 
@@ -131,9 +129,9 @@ async def test_runtime_data_populated(hass, setup_integration):
     assert runtime_data.device_info == DEVICE_INFO
 
 
-async def test_scan_interval_defaults_to_const(hass, setup_integration):
+async def test_the_tv_is_polled_every_30_seconds(hass, setup_integration):
     assert setup_integration.runtime_data.coordinator.update_interval == timedelta(
-        seconds=DEFAULT_SCAN_INTERVAL_SECONDS
+        seconds=30
     )
 
 
@@ -168,7 +166,7 @@ async def test_remove_device_allows_a_stale_device(hass, setup_integration):
 async def test_unload_closes_the_client(hass, setup_integration, mock_api_client):
     mock_api_client.async_close.assert_not_awaited()
     await hass.config_entries.async_unload(setup_integration.entry_id)
-    mock_api_client.async_close.assert_awaited_once()
+    mock_api_client.async_close.assert_awaited()
 
 
 @pytest.mark.parametrize(

@@ -56,7 +56,7 @@ class SamsungFrameArtStateCoordinator(DataUpdateCoordinator["SamsungFrameArtStat
         the entities have to show, so no failure is covered with old data.
         """
         try:
-            return await self._client.async_get_art_state()
+            art_state = await self._client.async_get_art_state()
         except SamsungFrameApiClientAuthenticationError as exception:
             raise ConfigEntryAuthFailed(
                 translation_domain=DOMAIN,
@@ -74,3 +74,21 @@ class SamsungFrameArtStateCoordinator(DataUpdateCoordinator["SamsungFrameArtStat
                 translation_key="unexpected_answer",
                 translation_placeholders={"error": str(exception)},
             ) from exception
+        self._async_forget_revoked_token()
+        return art_state
+
+    def _async_forget_revoked_token(self) -> None:
+        """
+        Stop storing a token the TV revoked.
+
+        Presenting a revoked token makes the TV revoke the one the core Samsung
+        TV integration holds as well, so both would need approval on every start.
+        Only that very token is forgotten: a new pairing may have stored another
+        one while the TV was being read.
+        """
+        revoked = self._client.revoked_token
+        if revoked is None or self.config_entry.data["token"] != revoked:
+            return
+        self.hass.config_entries.async_update_entry(
+            self.config_entry, data={**self.config_entry.data, "token": None}
+        )

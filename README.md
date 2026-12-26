@@ -279,7 +279,8 @@ menu and attach them to an
 [issue](https://github.com/roquerodrigo/ha-samsung-frame/issues). The pairing
 token, the address, the name and the identifiers of the TV are removed from the
 file. Debug logging also turns on the logs of the library that talks to the TV,
-which contain the pairing token. Remove it from the log before you share it.
+which contain the pairing token, and so does the info level when the TV issues a
+new one. Remove it from the log before you share it.
 
 ## Known limitations
 

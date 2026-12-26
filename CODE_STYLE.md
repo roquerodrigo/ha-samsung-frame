@@ -54,7 +54,6 @@ run `uv run ruff format --check .`, `uv run ruff check .` and
   |---|---|
   | `api/` | `client.py`, `deadline.py`, `error_translation.py`, `parsers/` (answer of the TV to model) and `exceptions/` |
   | `coordinators/` | the coordinator, and `command.py`, which every entity and action sends its commands through |
-  | `credentials/` | what keeps the pairing token of the entry up to date |
   | `entities/` | the base entity |
   | `flows/` | the options flow and one form schema builder per file |
   | `identity/` | what recognizes the TV when its identifier changes |
