@@ -34,12 +34,18 @@ def test_the_mac_and_the_frame_support_are_optional():
     assert device_info.frame_tv_support is False
 
 
-@pytest.mark.parametrize("key", ["id", "name", "modelName"])
 @pytest.mark.parametrize("value", [None, "", 7])
-def test_a_tv_without_an_identity_is_an_error(key, value):
+def test_a_tv_without_an_identifier_is_an_error(value):
     """``str(None)`` would become the identifier of the entry."""
-    with pytest.raises(SamsungFrameApiClientError, match=key):
-        parse_device_info({"device": {**DEVICE, key: value}})
+    with pytest.raises(SamsungFrameApiClientError, match="no id"):
+        parse_device_info({"device": {**DEVICE, "id": value}})
+
+
+@pytest.mark.parametrize("value", [None, ""])
+def test_a_tv_without_a_name_or_a_model_is_accepted(value):
+    device = {**DEVICE, "name": value, "modelName": value}
+    device_info = parse_device_info({"device": device})
+    assert (device_info.name, device_info.model_name) == ("", "")
 
 
 @pytest.mark.parametrize("payload", [None, [], {}, {"device": None}, {"device": []}])
