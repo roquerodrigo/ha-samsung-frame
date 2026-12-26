@@ -51,6 +51,9 @@
                 "description": "Tune how often the art mode state is read from the TV.",
                 "data": {
                     "scan_interval": "Polling interval (seconds)"
+                },
+                "data_description": {
+                    "scan_interval": "How often the TV is asked whether it shows art and which artwork. At least 10 seconds."
                 }
             }
         }

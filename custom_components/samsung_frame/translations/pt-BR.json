@@ -51,6 +51,9 @@
                 "description": "Ajuste a frequência com que o estado do Modo Arte é lido da TV.",
                 "data": {
                     "scan_interval": "Intervalo de atualização (segundos)"
+                },
+                "data_description": {
+                    "scan_interval": "De quanto em quanto tempo o Home Assistant pergunta à TV se ela está exibindo arte e qual obra. No mínimo 10 segundos."
                 }
             }
         }
