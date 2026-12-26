@@ -17,7 +17,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.service import async_get_all_descriptions
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 from samsungtvws import SamsungTVArt, exceptions
 from samsungtvws.rest import SamsungTVRest
 
@@ -76,7 +76,7 @@ def tv():
 
 
 @pytest.fixture
-async def entry(hass, hass_storage, tv, tmp_path, enable_custom_integrations):
+async def entry(hass, hass_storage, tv, tmp_path):
     hass.config.media_dirs = {"local": str(tmp_path)}
     entry = MockConfigEntry(
         domain=DOMAIN,

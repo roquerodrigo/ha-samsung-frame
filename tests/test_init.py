@@ -40,7 +40,7 @@ async def test_setup_entry_registers_no_update_listener(hass, setup_integration)
 
 
 async def test_setup_entry_retries_when_device_info_fails(
-    hass, mock_api_client, config_entry, enable_custom_integrations
+    hass, mock_api_client, config_entry
 ):
     mock_api_client.async_get_device_info.side_effect = (
         SamsungFrameApiClientCommunicationError("down")
@@ -52,7 +52,7 @@ async def test_setup_entry_retries_when_device_info_fails(
 
 
 async def test_setup_entry_retries_when_first_refresh_fails(
-    hass, mock_api_client, config_entry, enable_custom_integrations
+    hass, mock_api_client, config_entry
 ):
     mock_api_client.async_get_art_state.side_effect = (
         SamsungFrameApiClientCommunicationError("down")
@@ -120,9 +120,7 @@ async def test_scan_interval_defaults_to_const(hass, setup_integration):
     )
 
 
-async def test_scan_interval_picks_up_options(
-    hass, mock_api_client, config_entry, enable_custom_integrations
-):
+async def test_scan_interval_picks_up_options(hass, mock_api_client, config_entry):
     config_entry.add_to_hass(hass)
     hass.config_entries.async_update_entry(
         config_entry, options={CONF_SCAN_INTERVAL: 60}

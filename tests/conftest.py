@@ -9,7 +9,6 @@ import pytest
 if TYPE_CHECKING:
     from collections.abc import Generator
 
-pytest_plugins = "pytest_homeassistant_custom_component"
 
 DEVICE_ID = "784b12b6-0e03-4fd9-9c41-92eefcba3657"
 HOST = "192.168.1.50"
@@ -54,7 +53,7 @@ def mock_api_client(device_info: dict, art_state: dict) -> Generator:
 
 @pytest.fixture
 def config_entry():
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from pytest_homeassistant.common import MockConfigEntry
 
     from custom_components.samsung_frame.const import DOMAIN
 
@@ -67,9 +66,7 @@ def config_entry():
 
 
 @pytest.fixture
-async def setup_integration(
-    hass, mock_api_client, config_entry, enable_custom_integrations
-):
+async def setup_integration(hass, mock_api_client, config_entry):
     config_entry.add_to_hass(hass)
     await hass.config_entries.async_setup(config_entry.entry_id)
     await hass.async_block_till_done()

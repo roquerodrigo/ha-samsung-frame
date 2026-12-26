@@ -30,7 +30,7 @@ TV on your local network, so nothing goes through the SmartThings cloud.
 
 ## Requirements
 
-- Home Assistant 2026.10.3 or newer.
+- Home Assistant 2026.12.3 or newer.
 - A Samsung The Frame TV on the same network as Home Assistant. The setup
   checks that the TV supports Art Mode.
 - Internet access from Home Assistant, only for Reframed Gallery and for
