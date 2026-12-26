@@ -1,5 +1,9 @@
+import asyncio
+from unittest.mock import patch
+
 import aiohttp
 import pytest
+from aiohttp import web
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from custom_components.samsung_frame.models import ReframedArtwork, ReframedFolder
@@ -144,3 +148,44 @@ def test_artwork_properties():
     assert jpeg.image_url == (
         f"https://cdn.reframed.gallery/originals/{pages.MONET_SUNRISE}"
     )
+
+
+async def test_expired_pages_are_forgotten(hass, aioclient_mock):
+    aioclient_mock.get(f"{BASE}/recent", text=pages.RECENT)
+    aioclient_mock.get(f"{BASE}/collections", text=pages.COLLECTIONS)
+    client = _client(hass)
+    await client.async_get_recent_artworks()
+    fetched_at, html = client._pages["/recent"]
+    client._pages["/recent"] = (fetched_at - 3601, html)
+    await client.async_get_collections()
+    assert list(client._pages) == ["/collections"]
+
+
+@pytest.mark.parametrize("content", [b"x" * 11, b"\xff\xfe"])
+async def test_a_page_too_large_or_not_a_text_is_an_error(
+    hass, aioclient_mock, content
+):
+    aioclient_mock.get(f"{BASE}/recent", content=content)
+    with (
+        patch("custom_components.samsung_frame.reframed.client.MAX_PAGE_BYTES", 10),
+        pytest.raises(ReframedGalleryError),
+    ):
+        await _client(hass).async_get_recent_artworks()
+
+
+async def test_a_site_that_never_answers_is_given_up(
+    hass, aiohttp_server, socket_enabled
+):
+    async def silent(_request):
+        await asyncio.sleep(5)
+
+    app = web.Application()
+    app.router.add_get("/recent", silent)
+    server = await aiohttp_server(app)
+    module = "custom_components.samsung_frame.reframed.client"
+    with (
+        patch(f"{module}.BASE_URL", str(server.make_url("")).rstrip("/")),
+        patch(f"{module}.REQUEST_TIMEOUT_SECONDS", 0.1),
+        pytest.raises(ReframedGalleryError, match="TimeoutError"),
+    ):
+        await _client(hass).async_get_recent_artworks()
