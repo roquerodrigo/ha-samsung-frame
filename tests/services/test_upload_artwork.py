@@ -1,7 +1,7 @@
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 
 from custom_components.samsung_frame.api import (
     SamsungFrameApiClientCommunicationError,
@@ -9,6 +9,7 @@ from custom_components.samsung_frame.api import (
 from custom_components.samsung_frame.models import (
     SamsungFrameArtState,
     SamsungFrameArtworkImage,
+    SamsungFrameUploadedArtwork,
 )
 
 IMAGE = SamsungFrameArtworkImage(content=b"\xff\xd8\xffjpeg", file_type="jpg")
@@ -281,3 +282,36 @@ async def test_failed_replace_keeps_both_names(
     assert error.value.translation_key == "replace_failed"
     assert error.value.translation_placeholders == {"name": "dashboard"}
     assert names.content_ids_named("dashboard") == ("MY_F0010", "MY_F0020")
+
+
+async def test_an_artwork_the_tv_would_not_show_is_named_and_replaces_nothing(
+    call_action, setup_integration, mock_api_client, image_loader
+):
+    names = setup_integration.runtime_data.artwork_names
+    await names.async_set("MY_F0010", "dashboard")
+    mock_api_client.async_upload_artwork.return_value = SamsungFrameUploadedArtwork(
+        "MY_F0020", is_shown=False
+    )
+    with pytest.raises(HomeAssistantError) as error:
+        await _upload_named(call_action, setup_integration, "dashboard", replace=True)
+    assert error.value.translation_key == "show_failed"
+    assert error.value.translation_placeholders == {"content_id": "MY_F0020"}
+    assert names.content_ids_named("dashboard") == ("MY_F0010", "MY_F0020")
+    mock_api_client.async_delete_photos.assert_not_awaited()
+
+
+async def test_a_blank_name_is_the_same_as_none(
+    call_action, setup_integration, image_loader
+):
+    response = await _upload_named(call_action, setup_integration, "  ", replace=True)
+    assert response["name"] == "frame"
+
+
+async def test_a_name_that_is_too_long_is_refused_before_anything_is_read(
+    call_action, setup_integration, mock_api_client, image_loader
+):
+    with pytest.raises(ServiceValidationError) as error:
+        await _upload_named(call_action, setup_integration, "x" * 256, replace=True)
+    assert error.value.translation_key == "name_too_long"
+    image_loader.assert_not_awaited()
+    mock_api_client.async_upload_artwork.assert_not_awaited()

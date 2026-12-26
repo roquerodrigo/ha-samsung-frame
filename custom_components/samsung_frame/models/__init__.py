@@ -1,6 +1,10 @@
 """Models for samsung_frame."""
 
-from .artwork import SamsungFrameArtState, SamsungFrameArtworkImage
+from .artwork import (
+    SamsungFrameArtState,
+    SamsungFrameArtworkImage,
+    SamsungFrameUploadedArtwork,
+)
 from .config import (
     SamsungFrameConfigData,
     SamsungFrameHostInput,
@@ -29,4 +33,5 @@ __all__ = [
     "SamsungFrameDiagnosticsPayload",
     "SamsungFrameHostInput",
     "SamsungFrameOptionsData",
+    "SamsungFrameUploadedArtwork",
 ]

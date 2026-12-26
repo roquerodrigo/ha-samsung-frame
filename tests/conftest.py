@@ -8,6 +8,7 @@ from custom_components.samsung_frame.const import DOMAIN
 from custom_components.samsung_frame.models import (
     SamsungFrameArtState,
     SamsungFrameDeviceInfo,
+    SamsungFrameUploadedArtwork,
 )
 
 if TYPE_CHECKING:
@@ -47,7 +48,9 @@ def mock_api_client() -> Generator:
         instance.async_get_device_info = AsyncMock(return_value=DEVICE_INFO)
         instance.async_get_art_state = AsyncMock(return_value=ART_STATE)
         instance.async_set_art_mode = AsyncMock(return_value=None)
-        instance.async_upload_artwork = AsyncMock(return_value="MY_F0020")
+        instance.async_upload_artwork = AsyncMock(
+            return_value=SamsungFrameUploadedArtwork("MY_F0020", is_shown=True)
+        )
         instance.async_select_artwork = AsyncMock(return_value=None)
         instance.async_delete_artwork = AsyncMock(return_value=None)
         instance.async_delete_photos = AsyncMock(return_value=())

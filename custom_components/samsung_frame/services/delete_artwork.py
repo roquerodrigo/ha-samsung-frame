@@ -3,12 +3,11 @@
 from typing import TYPE_CHECKING
 
 import probatio
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 
-from ..api import SamsungFrameApiClientError
-from ..const import DOMAIN
+from ..coordinators import async_run_command
 from .const import ATTR_CONFIG_ENTRY_ID, ATTR_CONTENT_ID
+from .content_id import validated_content_id
 from .loaded_entry import loaded_entry_data
 
 if TYPE_CHECKING:
@@ -32,14 +31,12 @@ class SamsungFrameDeleteArtworkService:
     async def async_handle(self, call: ServiceCall) -> None:
         """Delete the artwork and refresh the state."""
         data = loaded_entry_data(self._hass, call.data[ATTR_CONFIG_ENTRY_ID])
-        content_id: str = call.data[ATTR_CONTENT_ID]
-        try:
-            await data.client.async_delete_artwork(content_id)
-        except SamsungFrameApiClientError as exception:
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="delete_failed",
-                translation_placeholders={"content_id": content_id},
-            ) from exception
+        content_id = validated_content_id(call.data[ATTR_CONTENT_ID])
+        await async_run_command(
+            data.coordinator,
+            data.client.async_delete_artwork(content_id),
+            translation_key="delete_failed",
+            translation_placeholders={"content_id": content_id},
+        )
         await data.artwork_names.async_remove(content_id)
         await data.coordinator.async_request_refresh()

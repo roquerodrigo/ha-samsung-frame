@@ -24,6 +24,7 @@ from custom_components.samsung_frame.models import (
     SamsungFrameArtState,
     SamsungFrameArtworkImage,
     SamsungFrameDeviceInfo,
+    SamsungFrameUploadedArtwork,
 )
 
 HOST = "192.168.1.50"
@@ -334,10 +335,10 @@ async def test_set_art_mode_already_in_place_sends_nothing(hass, art):
 
 async def test_upload_artwork_and_show_it(hass, art):
     image = SamsungFrameArtworkImage(content=b"\xff\xd8\xffdata", file_type="jpg")
-    content_id = await _client(hass).async_upload_artwork(
+    uploaded = await _client(hass).async_upload_artwork(
         image, "shadowbox_polar", show=True
     )
-    assert content_id == "MY_F0020"
+    assert uploaded == SamsungFrameUploadedArtwork("MY_F0020", is_shown=True)
     art.upload.assert_called_once_with(
         b"\xff\xd8\xffdata",
         matte="shadowbox_polar",
@@ -350,8 +351,17 @@ async def test_upload_artwork_and_show_it(hass, art):
 
 async def test_upload_artwork_without_showing_it(hass, art):
     image = SamsungFrameArtworkImage(content=b"png", file_type="png")
-    await _client(hass).async_upload_artwork(image, "none", show=False)
+    uploaded = await _client(hass).async_upload_artwork(image, "none", show=False)
+    assert uploaded == SamsungFrameUploadedArtwork("MY_F0020", is_shown=False)
     art.select_image.assert_not_called()
+
+
+async def test_an_upload_the_tv_would_not_show_is_not_lost(hass, art):
+    art.select_image.side_effect = samsung_exceptions.ResponseError("error -1")
+    image = SamsungFrameArtworkImage(content=b"png", file_type="png")
+    uploaded = await _client(hass).async_upload_artwork(image, "none", show=True)
+    assert uploaded == SamsungFrameUploadedArtwork("MY_F0020", is_shown=False)
+    art.close.assert_called_once()
 
 
 async def test_select_artwork(hass, art):
