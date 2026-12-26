@@ -200,6 +200,18 @@
         }
     },
     "exceptions": {
+        "tv_unreachable": {
+            "message": "The TV does not answer. {error}"
+        },
+        "unexpected_answer": {
+            "message": "The TV gave an unexpected answer. {error}"
+        },
+        "pairing_rejected": {
+            "message": "The TV no longer accepts the pairing."
+        },
+        "another_tv": {
+            "message": "Another TV answers at the configured address."
+        },
         "entry_not_found": {
             "message": "No Samsung The Frame entry with ID {entry_id} exists."
         },

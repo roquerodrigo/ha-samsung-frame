@@ -3,10 +3,15 @@
 from typing import TYPE_CHECKING
 
 from homeassistant.exceptions import ConfigEntryAuthFailed
-from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.helpers.update_coordinator import (
+    DataUpdateCoordinator,
+    UpdateFailed,
+    UpdateFailedUnreachable,
+)
 
 from ..api import (
     SamsungFrameApiClientAuthenticationError,
+    SamsungFrameApiClientCommunicationError,
     SamsungFrameApiClientError,
 )
 from ..const import DOMAIN, LOGGER
@@ -44,10 +49,28 @@ class SamsungFrameArtStateCoordinator(DataUpdateCoordinator["SamsungFrameArtStat
         self._client = client
 
     async def _async_update_data(self) -> SamsungFrameArtState:
-        """Fetch the art mode state from the TV."""
+        """
+        Fetch the art mode state from the TV.
+
+        A TV that does not answer was turned off, which is ordinary and is what
+        the entities have to show, so no failure is covered with old data.
+        """
         try:
             return await self._client.async_get_art_state()
         except SamsungFrameApiClientAuthenticationError as exception:
-            raise ConfigEntryAuthFailed(exception) from exception
+            raise ConfigEntryAuthFailed(
+                translation_domain=DOMAIN,
+                translation_key="pairing_rejected",
+            ) from exception
+        except SamsungFrameApiClientCommunicationError as exception:
+            raise UpdateFailedUnreachable(
+                translation_domain=DOMAIN,
+                translation_key="tv_unreachable",
+                translation_placeholders={"error": str(exception)},
+            ) from exception
         except SamsungFrameApiClientError as exception:
-            raise UpdateFailed(exception) from exception
+            raise UpdateFailed(
+                translation_domain=DOMAIN,
+                translation_key="unexpected_answer",
+                translation_placeholders={"error": str(exception)},
+            ) from exception
