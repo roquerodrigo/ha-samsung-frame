@@ -110,18 +110,29 @@ class SamsungFrameFlowHandler(ConfigFlow, domain=DOMAIN):
         self,
         user_input: Mapping[str, str] | None = None,
     ) -> ConfigFlowResult:
-        """Ask the user to approve a new pairing request on the TV."""
+        """
+        Ask the user to approve a new pairing request on the TV.
+
+        The address may have passed to another TV, whose token would replace the
+        one of the entry, so who answers there is checked first.
+        """
         errors: dict[str, str] = {}
         entry = self._get_reauth_entry()
         existing = cast("SamsungFrameConfigData", entry.data)
 
         if user_input is not None:
-            token, errors = await self._async_pair(existing["host"])
-            if not errors:
-                return self.async_update_reload_and_abort(
-                    entry,
-                    data_updates={"token": token},
-                )
+            device_info, errors = await self._async_read_device_info(existing["host"])
+            if device_info is not None:
+                if not SamsungFrameDeviceIdentity(self.hass, entry).is_same_tv(
+                    device_info
+                ):
+                    return self.async_abort(reason="unique_id_mismatch")
+                token, errors = await self._async_pair(existing["host"])
+                if not errors:
+                    return self.async_update_reload_and_abort(
+                        entry,
+                        data_updates={"token": token},
+                    )
 
         return self.async_show_form(
             step_id="reauth_confirm",
@@ -166,7 +177,7 @@ class SamsungFrameFlowHandler(ConfigFlow, domain=DOMAIN):
         try:
             device_info = await client.async_get_device_info()
         except SamsungFrameApiClientCommunicationError as exception:
-            LOGGER.warning("Failed to reach the TV: %s", exception)
+            LOGGER.debug("Failed to reach the TV: %s", exception)
             return None, {"base": "cannot_connect"}
         except SamsungFrameApiClientError:
             LOGGER.exception("Failed to read the device information")
@@ -183,10 +194,10 @@ class SamsungFrameFlowHandler(ConfigFlow, domain=DOMAIN):
         try:
             return await client.async_pair(), {}
         except SamsungFrameApiClientAuthenticationError as exception:
-            LOGGER.warning("The TV refused the pairing request: %s", exception)
+            LOGGER.debug("The TV refused the pairing request: %s", exception)
             return None, {"base": "pairing_refused"}
         except SamsungFrameApiClientCommunicationError as exception:
-            LOGGER.warning("Failed to pair with the TV: %s", exception)
+            LOGGER.debug("Failed to pair with the TV: %s", exception)
             return None, {"base": "pairing_timeout"}
         except SamsungFrameApiClientError:
             LOGGER.exception("Failed to pair with the TV")
