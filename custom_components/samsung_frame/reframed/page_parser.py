@@ -1,10 +1,8 @@
 """Extract the heading and the linked image tiles of a Reframed Gallery page."""
 
-from __future__ import annotations
-
 from html.parser import HTMLParser
 
-from ..data import ReframedTile
+from .tile import ReframedTile
 
 _CDN_HOST = "cdn.reframed.gallery"
 

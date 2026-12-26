@@ -1,10 +1,10 @@
-from __future__ import annotations
+from dataclasses import asdict
 
 from custom_components.samsung_frame.diagnostics import (
     async_get_config_entry_diagnostics,
 )
 
-from .conftest import HOST
+from .conftest import ART_STATE, HOST
 
 
 async def test_diagnostics_redacts_token(hass, setup_integration):
@@ -27,8 +27,6 @@ async def test_diagnostics_includes_entry_metadata(hass, setup_integration):
     assert diagnostics["entry"]["options"] == {}
 
 
-async def test_diagnostics_includes_coordinator_data(
-    hass, setup_integration, art_state
-):
+async def test_diagnostics_includes_coordinator_data(hass, setup_integration):
     diagnostics = await async_get_config_entry_diagnostics(hass, setup_integration)
-    assert diagnostics["coordinator_data"] == art_state
+    assert diagnostics["coordinator_data"] == asdict(ART_STATE)

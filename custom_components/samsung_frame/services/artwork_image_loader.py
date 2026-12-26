@@ -1,7 +1,5 @@
 """Turn the image an action points at into bytes the TV accepts."""
 
-from __future__ import annotations
-
 import asyncio
 from typing import TYPE_CHECKING
 
@@ -13,11 +11,13 @@ from homeassistant.components.media_player.browse_media import (
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from ..const import DOMAIN, DOWNLOAD_TIMEOUT_SECONDS
-from ..data import SamsungFrameArtworkImage
+from ..const import DOMAIN
+from ..models import SamsungFrameArtworkImage
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
+
+DOWNLOAD_TIMEOUT_SECONDS = 30
 
 _JPEG_SIGNATURE = b"\xff\xd8\xff"
 _PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"

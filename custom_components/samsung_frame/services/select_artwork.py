@@ -1,15 +1,13 @@
 """Handler for the ``samsung_frame.select_artwork`` action."""
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING
 
 import probatio
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 
+from ..api import SamsungFrameApiClientError
 from ..const import DOMAIN
-from ..exceptions import SamsungFrameApiClientError
 from .const import ATTR_CONFIG_ENTRY_ID, ATTR_CONTENT_ID, ATTR_SHOW
 from .loaded_entry import loaded_entry_data
 

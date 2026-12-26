@@ -1,7 +1,5 @@
 """Handler for the ``samsung_frame.upload_artwork`` action."""
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING
 
 import probatio
@@ -9,8 +7,8 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import selector
 
+from ..api import SamsungFrameApiClientError
 from ..const import DOMAIN
-from ..exceptions import SamsungFrameApiClientError
 from .artwork_image_loader import SamsungFrameArtworkImageLoader
 from .artwork_name import suggested_artwork_name
 from .const import (
@@ -31,7 +29,7 @@ from .loaded_entry import loaded_entry_data
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse
 
-    from ..data import SamsungFrameData
+    from ..models import SamsungFrameData
 
 UPLOAD_ARTWORK_SCHEMA: probatio.Schema = probatio.Schema(
     {

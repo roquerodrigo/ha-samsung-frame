@@ -1,29 +1,25 @@
 """Config flow for samsung_frame."""
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING, cast
 
-import probatio
-from homeassistant import config_entries
+from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
 from homeassistant.const import CONF_HOST
 from homeassistant.core import callback
-from homeassistant.helpers import selector
 
-from .api import SamsungFrameApiClient
-from .const import DOMAIN, LOGGER
-from .device_identity import SamsungFrameDeviceIdentity
-from .exceptions import (
+from .api import (
+    SamsungFrameApiClient,
     SamsungFrameApiClientAuthenticationError,
     SamsungFrameApiClientCommunicationError,
     SamsungFrameApiClientError,
 )
-from .options_flow import SamsungFrameOptionsFlow
+from .const import DOMAIN, LOGGER
+from .flows import SamsungFrameOptionsFlow, build_host_schema
+from .identity import SamsungFrameDeviceIdentity
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-    from .data import (
+    from .models import (
         SamsungFrameConfigData,
         SamsungFrameConfigEntry,
         SamsungFrameDeviceInfo,
@@ -31,21 +27,7 @@ if TYPE_CHECKING:
     )
 
 
-def _host_schema(default_host: str | None = None) -> probatio.Schema:
-    """Build the host schema, optionally pre-filled."""
-    return probatio.Schema(
-        {
-            probatio.Required(
-                CONF_HOST,
-                default=default_host
-                if default_host is not None
-                else probatio.UNDEFINED,
-            ): selector.TextSelector(),
-        },
-    )
-
-
-class SamsungFrameFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
+class SamsungFrameFlowHandler(ConfigFlow, domain=DOMAIN):
     """
     Config flow for Samsung The Frame.
 
@@ -64,18 +46,17 @@ class SamsungFrameFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
     @staticmethod
     @callback
     def async_get_options_flow(
-        config_entry: SamsungFrameConfigEntry,  # noqa: ARG004
+        config_entry: SamsungFrameConfigEntry,  # noqa: ARG004 -- part of the signature Home Assistant calls
     ) -> SamsungFrameOptionsFlow:
         """Return the options flow handler."""
         return SamsungFrameOptionsFlow()
 
-    # The narrowed ``SamsungFrameHostInput`` parameter is intentional — HA's
-    # base class declares ``dict[str, Any] | None`` here, and we trade strict
-    # LSP compliance for stronger typing of our own user_input schema.
+    # Home Assistant declares ``dict[str, Any] | None`` for the input of the
+    # steps; the narrower type is what the form schema guarantees.
     async def async_step_user(  # type: ignore[override]
         self,
         user_input: SamsungFrameHostInput | None = None,
-    ) -> config_entries.ConfigFlowResult:
+    ) -> ConfigFlowResult:
         """Ask for the address of the TV."""
         errors: dict[str, str] = {}
 
@@ -83,22 +64,24 @@ class SamsungFrameFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
             host = user_input[CONF_HOST].strip()
             device_info, errors = await self._async_read_device_info(host)
             if device_info is not None:
-                await self.async_set_unique_id(device_info["device_id"])
+                await self.async_set_unique_id(device_info.device_id)
                 self._abort_if_unique_id_configured(updates={CONF_HOST: host})
                 self._host = host
-                self._device_name = device_info["name"]
+                self._device_name = device_info.name
                 return await self.async_step_pair()
 
         return self.async_show_form(
             step_id="user",
-            data_schema=_host_schema(user_input[CONF_HOST] if user_input else None),
+            data_schema=build_host_schema(
+                user_input[CONF_HOST] if user_input else None
+            ),
             errors=errors,
         )
 
     async def async_step_pair(
         self,
         user_input: Mapping[str, str] | None = None,
-    ) -> config_entries.ConfigFlowResult:
+    ) -> ConfigFlowResult:
         """Pair with the TV once the user is ready to approve the request."""
         errors: dict[str, str] = {}
         host = cast("str", self._host)
@@ -118,15 +101,15 @@ class SamsungFrameFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def async_step_reauth(
         self,
-        entry_data: Mapping[str, str],  # noqa: ARG002
-    ) -> config_entries.ConfigFlowResult:
+        entry_data: Mapping[str, str],  # noqa: ARG002 -- part of the signature Home Assistant calls
+    ) -> ConfigFlowResult:
         """Pair again when the TV stops accepting the stored token."""
         return await self.async_step_reauth_confirm()
 
     async def async_step_reauth_confirm(
         self,
         user_input: Mapping[str, str] | None = None,
-    ) -> config_entries.ConfigFlowResult:
+    ) -> ConfigFlowResult:
         """Ask the user to approve a new pairing request on the TV."""
         errors: dict[str, str] = {}
         entry = self._get_reauth_entry()
@@ -149,7 +132,7 @@ class SamsungFrameFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_reconfigure(
         self,
         user_input: SamsungFrameHostInput | None = None,
-    ) -> config_entries.ConfigFlowResult:
+    ) -> ConfigFlowResult:
         """Point an existing entry at the new address of the same TV."""
         errors: dict[str, str] = {}
         entry = self._get_reconfigure_entry()
@@ -170,7 +153,7 @@ class SamsungFrameFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
 
         return self.async_show_form(
             step_id="reconfigure",
-            data_schema=_host_schema(existing["host"]),
+            data_schema=build_host_schema(existing["host"]),
             errors=errors,
         )
 
@@ -188,7 +171,7 @@ class SamsungFrameFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
         except SamsungFrameApiClientError:
             LOGGER.exception("Failed to read the device information")
             return None, {"base": "unknown"}
-        if not device_info["frame_tv_support"]:
+        if not device_info.frame_tv_support:
             return None, {"base": "not_supported"}
         return device_info, {}
 

@@ -1,7 +1,5 @@
 """Resolve the config entry an action targets."""
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING, cast
 
 from homeassistant.config_entries import ConfigEntryState
@@ -12,7 +10,7 @@ from ..const import DOMAIN
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
 
-    from ..data import SamsungFrameData
+    from ..models import SamsungFrameData
 
 
 def loaded_entry_data(hass: HomeAssistant, entry_id: str) -> SamsungFrameData:
