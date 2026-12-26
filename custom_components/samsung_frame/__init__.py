@@ -1,5 +1,6 @@
 """Samsung The Frame integration for Home Assistant."""
 
+import asyncio
 from datetime import timedelta
 from typing import TYPE_CHECKING, cast
 
@@ -12,9 +13,8 @@ from .api import (
     SamsungFrameApiClientCommunicationError,
     SamsungFrameApiClientError,
 )
-from .const import DEFAULT_SCAN_INTERVAL_SECONDS, DOMAIN
+from .const import DEFAULT_SCAN_INTERVAL_SECONDS, DOMAIN, LOGGER
 from .coordinators import SamsungFrameArtStateCoordinator
-from .credentials import async_token_updater
 from .identity import SamsungFrameDeviceIdentity
 from .models import SamsungFrameData
 from .services import async_register_services
@@ -32,6 +32,10 @@ if TYPE_CHECKING:
     )
 
 PLATFORMS: tuple[Platform, ...] = (Platform.BUTTON, Platform.SENSOR, Platform.SWITCH)
+
+# Longer than the time limits of an upload together: two attempts to connect and
+# the upload itself, of a minute each.
+UPLOAD_GRACE_SECONDS = 200
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
@@ -52,12 +56,7 @@ async def async_setup_entry(
     """Set up Samsung The Frame from a config entry."""
     config = cast("SamsungFrameConfigData", entry.data)
     options = cast("SamsungFrameOptionsData", entry.options)
-    client = SamsungFrameApiClient(
-        hass,
-        host=config["host"],
-        token=config["token"],
-        on_token_changed=async_token_updater(hass, entry),
-    )
+    client = SamsungFrameApiClient(hass, host=config["host"], token=config["token"])
     entry.async_on_unload(client.async_close)
     try:
         device_info = await client.async_get_device_info()
@@ -114,8 +113,21 @@ async def async_unload_entry(
     hass: HomeAssistant,
     entry: SamsungFrameConfigEntry,
 ) -> bool:
-    """Unload a config entry."""
-    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    """
+    Unload a config entry, letting an upload that is running finish.
+
+    A reload sets the entry up only afterwards, so the TV gets no second
+    connection meanwhile and the name of the new artwork is there to be loaded.
+    """
+    if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
+        return False
+    data = entry.runtime_data
+    try:
+        async with asyncio.timeout(UPLOAD_GRACE_SECONDS), data.upload_lock:
+            await data.client.async_close()
+    except TimeoutError:
+        LOGGER.warning("Interrupting an upload to the TV that did not finish")
+    return True
 
 
 async def async_remove_entry(

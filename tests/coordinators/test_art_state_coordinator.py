@@ -9,6 +9,8 @@ from custom_components.samsung_frame.api import (
     SamsungFrameApiClientError,
 )
 
+from ..conftest import HOST, TOKEN
+
 OFF = SamsungFrameApiClientCommunicationError("Failed to read: TimeoutError")
 SWITCH = "switch.living_room_tv_art_mode"
 
@@ -64,3 +66,34 @@ async def test_a_tv_that_is_off_never_asks_to_pair(hass, poll, mock_api_client):
     mock_api_client.async_get_art_state.side_effect = OFF
     await poll()
     assert not hass.config_entries.flow.async_progress()
+
+
+async def test_a_revoked_token_is_forgotten_without_a_reload(
+    poll, setup_integration, mock_api_client
+):
+    mock_api_client.revoked_token = TOKEN
+    assert await poll() == STATE_ON
+    assert dict(setup_integration.data) == {"host": HOST, "token": None}
+    mock_api_client.async_get_device_info.assert_awaited_once()
+
+
+async def test_a_poll_never_loses_the_token_of_a_new_pairing(
+    hass, poll, setup_integration, mock_api_client
+):
+    hass.config_entries.async_update_entry(
+        setup_integration, data={"host": HOST, "token": "paired-again"}
+    )
+    mock_api_client.revoked_token = TOKEN
+    await poll()
+    assert setup_integration.data["token"] == "paired-again"
+
+
+@pytest.mark.parametrize(
+    "failure", [None, OFF, SamsungFrameApiClientAuthenticationError("refused")]
+)
+async def test_a_poll_keeps_a_token_the_tv_did_not_revoke(
+    poll, setup_integration, mock_api_client, failure
+):
+    mock_api_client.async_get_art_state.side_effect = failure
+    await poll()
+    assert setup_integration.data["token"] == TOKEN

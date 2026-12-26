@@ -59,23 +59,21 @@ class SamsungFrameApiClient:
         hass: HomeAssistant,
         host: str,
         token: str | None,
-        on_token_changed: Callable[[str | None], None] | None = None,
     ) -> None:
-        """
-        Initialize the client for the TV at ``host``.
-
-        ``on_token_changed`` receives the token to present from then on, or
-        ``None`` once the TV revoked the one in use.
-        """
+        """Initialize the client for the TV at ``host``."""
         self._hass = hass
         self._host = host
         self._token = token
-        self._reported_token = token
-        self._on_token_changed = on_token_changed
+        self._revoked_token: str | None = None
         self._lock = asyncio.Lock()
         self._channel: SamsungTVWSConnection | None = None
         self._interrupted = threading.Event()
         self._is_closed = False
+
+    @property
+    def revoked_token(self) -> str | None:
+        """Return the token the TV refused while accepting the client without it."""
+        return self._revoked_token
 
     async def async_get_device_info(self) -> SamsungFrameDeviceInfo:
         """Read the identity and capabilities the TV reports over REST."""
@@ -155,21 +153,18 @@ class SamsungFrameApiClient:
         try:
             await asyncio.wait({job})
         except asyncio.CancelledError:
-            self._interrupt()
+            # Once the job is over, the connection is of the next operation.
+            if not job.done():
+                self._interrupt()
             raise
         return job.result()
 
     def _async_finish[Result](self, job: asyncio.Future[Result]) -> None:
-        """Let the next operation run and report a change of the token."""
+        """Let the next operation run."""
         self._lock.release()
         if not job.cancelled():
             # Nobody else reads the error of a job whose caller was cancelled.
             job.exception()
-        if self._token == self._reported_token:
-            return
-        self._reported_token = self._token
-        if self._on_token_changed is not None:
-            self._on_token_changed(self._token)
 
     def _interrupt(self) -> None:
         """Make the operation in flight fail and close its connection."""
@@ -292,28 +287,25 @@ class SamsungFrameApiClient:
 
     def _open_art_channel(self, action: str, timeout: float) -> SamsungTVArt:
         """
-        Open the Art Mode channel, keeping up with the token the TV accepts.
+        Open the Art Mode channel, without the stored token once the TV revoked it.
 
         The TV keeps one valid token per client and revokes it whenever it
         issues another one, which the core Samsung TV integration does on every
         reconnection, while it still accepts a trusted client without a token.
-        Once that happens the client stays without one: presenting a revoked
-        token makes the TV revoke the one the core integration holds as well.
+        Only a TV that then accepts the client shows that the token was the
+        problem. A token received here is ignored: just the ones issued by the
+        remote control channel, when pairing, open this one.
         """
         token = self._token
         try:
-            art = self._open_art_channel_with(token, action, timeout)
+            return self._open_art_channel_with(token, action, timeout)
         except samsung_exceptions.ConnectionFailure as exception:
             if token is None or not is_channel_timeout(exception):
                 raise
-        else:
-            if token is not None and art.token and art.token != token:
-                LOGGER.debug("The TV renewed the token")
-                self._token = art.token
-            return art
         LOGGER.debug("The TV revoked the stored token, connecting without it")
         art = self._open_art_channel_with(None, action, timeout)
         self._token = None
+        self._revoked_token = token
         return art
 
     def _open_art_channel_with(

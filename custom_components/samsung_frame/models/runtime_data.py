@@ -1,6 +1,7 @@
 """Runtime data stored on the config entry."""
 
-from dataclasses import dataclass
+import asyncio
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -14,12 +15,18 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True, slots=True)
 class SamsungFrameData:
-    """What a loaded entry of a Samsung The Frame TV holds."""
+    """
+    What a loaded entry of a Samsung The Frame TV holds.
+
+    ``upload_lock`` is held from the start of an upload until its artwork has a
+    name.
+    """
 
     client: SamsungFrameApiClient
     artwork_names: SamsungFrameArtworkNames
     coordinator: SamsungFrameArtStateCoordinator
     device_info: SamsungFrameDeviceInfo
+    upload_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
 
 type SamsungFrameConfigEntry = ConfigEntry[SamsungFrameData]

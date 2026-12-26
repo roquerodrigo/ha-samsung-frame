@@ -1,10 +1,12 @@
-from unittest.mock import Mock, patch
+import threading
+from unittest.mock import patch
 
 import pytest
 import requests
 from samsungtvws import exceptions as samsung_exceptions
-from websocket import WebSocketTimeoutException
+from websocket import WebSocketConnectionClosedException, WebSocketTimeoutException
 
+from custom_components.samsung_frame import UPLOAD_GRACE_SECONDS
 from custom_components.samsung_frame.api import (
     SamsungFrameApiClient,
     SamsungFrameApiClientAuthenticationError,
@@ -81,10 +83,8 @@ def rest():
         yield instance
 
 
-def _client(hass, token=TOKEN, on_token_changed=None) -> SamsungFrameApiClient:
-    return SamsungFrameApiClient(
-        hass, host=HOST, token=token, on_token_changed=on_token_changed
-    )
+def _client(hass, token=TOKEN) -> SamsungFrameApiClient:
+    return SamsungFrameApiClient(hass, host=HOST, token=token)
 
 
 async def test_get_device_info_maps_rest_payload(hass, rest):
@@ -221,8 +221,7 @@ async def test_revoked_token_falls_back_to_a_tokenless_connection(hass, art):
         None,
         None,
     ]
-    changes = Mock()
-    client = _client(hass, on_token_changed=changes)
+    client = _client(hass)
     assert await client.async_get_art_state() == SamsungFrameArtState(
         art_mode=True, current_artwork_id="MY_F0004"
     )
@@ -232,40 +231,43 @@ async def test_revoked_token_falls_back_to_a_tokenless_connection(hass, art):
         None,
         None,
     ]
-    changes.assert_called_once_with(None)
+    assert client.revoked_token == TOKEN
 
 
-async def test_a_token_the_tv_renews_is_presented_from_then_on(hass, art):
-    changes = Mock()
-    client = _client(hass, on_token_changed=changes)
-    art.token = "renewed-token"
+@pytest.mark.parametrize(
+    "second_failure",
+    [
+        samsung_exceptions.ConnectionFailure({"event": "ms.channel.timeOut"}),
+        samsung_exceptions.UnauthorizedError({"event": "ms.channel.unauthorized"}),
+        WebSocketTimeoutException("timed out"),
+    ],
+)
+async def test_a_tv_that_refuses_both_attempts_keeps_the_token(
+    hass, art, second_failure
+):
+    art.open.side_effect = [
+        samsung_exceptions.ConnectionFailure({"event": "ms.channel.timeOut"}),
+        second_failure,
+        None,
+    ]
+    client = _client(hass)
+    with pytest.raises(SamsungFrameApiClientError):
+        await client.async_get_art_state()
+    assert client.revoked_token is None
+    await client.async_get_art_state()
+    assert art.art_class.call_args.kwargs["token"] == TOKEN
+
+
+async def test_a_token_received_on_the_art_channel_is_ignored(hass, art):
+    art.token = "another-token"
+    client = _client(hass)
     await client.async_get_art_state()
     await client.async_get_art_state()
     assert [call.kwargs["token"] for call in art.art_class.call_args_list] == [
         TOKEN,
-        "renewed-token",
+        TOKEN,
     ]
-    changes.assert_called_once_with("renewed-token")
-
-
-async def test_a_client_without_a_token_takes_none_from_the_tv(hass, art):
-    """A token taken here would soon be revoked, and presented once revoked."""
-    changes = Mock()
-    art.token = "renewed-token"
-    await _client(hass, token=None, on_token_changed=changes).async_get_art_state()
-    changes.assert_not_called()
-
-
-async def test_a_revoked_token_is_reported_when_the_operation_fails(hass, art):
-    art.open.side_effect = [
-        samsung_exceptions.ConnectionFailure({"event": "ms.channel.timeOut"}),
-        None,
-    ]
-    art.get_artmode.side_effect = samsung_exceptions.ResponseError("error -1")
-    changes = Mock()
-    with pytest.raises(SamsungFrameApiClientError):
-        await _client(hass, on_token_changed=changes).async_get_art_state()
-    changes.assert_called_once_with(None)
+    assert client.revoked_token is None
 
 
 async def test_missing_token_is_not_retried(hass, art):
@@ -425,3 +427,56 @@ async def test_leaving_an_unknown_art_mode_is_sent(hass, art):
     art.get_artmode.return_value = {"event": "artmode_status"}
     await _client(hass).async_set_art_mode(enabled=False)
     art.set_artmode.assert_called_once_with(False)  # noqa: FBT003 -- signature of the library
+
+
+def test_the_time_limits():
+    assert REQUEST_TIMEOUT_SECONDS == 10
+    assert PAIRING_TIMEOUT_SECONDS == 30
+    assert UPLOAD_TIMEOUT_SECONDS == 60
+    assert DELETE_TIMEOUT_SECONDS == 60
+    assert 3 * UPLOAD_TIMEOUT_SECONDS < UPLOAD_GRACE_SECONDS
+
+
+@pytest.fixture
+def hanging_channel():
+    """Return what waits for a TV that never answers, until it is aborted."""
+
+    def hang_on(channel):
+        aborted = threading.Event()
+        channel.connection.abort.side_effect = aborted.set
+
+        def hang(*_, **__):
+            assert aborted.wait(5), "nothing aborted the channel"
+            raise WebSocketConnectionClosedException
+
+        return hang
+
+    return hang_on
+
+
+NO_ANSWER = r"the TV did not answer within 0\.05 seconds"
+CLIENT_MODULE = "custom_components.samsung_frame.api.client"
+
+
+@pytest.mark.parametrize("step", ["open", "upload"])
+async def test_every_step_of_an_operation_has_a_time_limit(
+    hass, art, hanging_channel, step
+):
+    getattr(art, step).side_effect = hanging_channel(art)
+    image = SamsungFrameArtworkImage(content=b"png", file_type="png")
+    with (
+        patch(f"{CLIENT_MODULE}.UPLOAD_TIMEOUT_SECONDS", 0.05),
+        pytest.raises(SamsungFrameApiClientCommunicationError, match=NO_ANSWER),
+    ):
+        await _client(hass).async_upload_artwork(image, "none", show=False)
+    art.close.assert_called()
+
+
+async def test_pairing_has_a_time_limit(hass, remote, hanging_channel):
+    remote.open.side_effect = hanging_channel(remote)
+    with (
+        patch(f"{CLIENT_MODULE}.PAIRING_TIMEOUT_SECONDS", 0.05),
+        pytest.raises(SamsungFrameApiClientCommunicationError, match=NO_ANSWER),
+    ):
+        await _client(hass, token=None).async_pair()
+    remote.close.assert_called_once()

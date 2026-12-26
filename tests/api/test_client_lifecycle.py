@@ -185,3 +185,36 @@ async def test_the_error_of_a_cancelled_call_is_not_reported_as_forgotten(
     with suppress(SamsungFrameApiClientCommunicationError):
         await client.async_get_art_state()
     assert "never retrieved" not in caplog.text
+
+
+async def test_a_late_cancellation_leaves_the_next_call_alone(hass, tv, client):
+    """The job is over and its lock went to the next call before the caller ran."""
+    jobs = []
+    add_executor_job = hass.async_add_executor_job
+
+    def track(*arguments):
+        jobs.append(add_executor_job(*arguments))
+        return jobs[-1]
+
+    tv.stuck = False
+    tv.accept.clear()
+    with patch.object(hass, "async_add_executor_job", side_effect=track):
+        first = asyncio.create_task(client.async_get_art_state())
+        following = asyncio.create_task(client.async_get_art_state())
+        await asyncio.sleep(0)
+
+        def cancel_first(_job):
+            tv.stuck = True
+            first.cancel()
+
+        jobs[0].add_done_callback(cancel_first)
+        tv.waiting.clear()
+        tv.accept.set()
+        with pytest.raises(asyncio.CancelledError):
+            await first
+        assert await asyncio.to_thread(tv.waiting.wait, WAIT_SECONDS)
+        await asyncio.sleep(0.05)
+        assert not following.done()
+        await client.async_close()
+    with pytest.raises(SamsungFrameApiClientCommunicationError):
+        await following

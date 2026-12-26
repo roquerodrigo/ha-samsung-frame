@@ -55,6 +55,7 @@ def mock_api_client() -> Generator:
         instance.async_delete_artwork = AsyncMock(return_value=None)
         instance.async_delete_photos = AsyncMock(return_value=())
         instance.async_delete_all_photos = AsyncMock(return_value=())
+        instance.revoked_token = None
         instance.async_close = AsyncMock(return_value=None)
         yield instance
 
