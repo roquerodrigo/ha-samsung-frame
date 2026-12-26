@@ -7,7 +7,11 @@ from homeassistant.const import CONF_SCAN_INTERVAL, Platform
 from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import config_validation as cv
 
-from .api import SamsungFrameApiClient, SamsungFrameApiClientError
+from .api import (
+    SamsungFrameApiClient,
+    SamsungFrameApiClientCommunicationError,
+    SamsungFrameApiClientError,
+)
 from .const import DEFAULT_SCAN_INTERVAL_SECONDS, DOMAIN
 from .coordinators import SamsungFrameArtStateCoordinator
 from .credentials import async_token_updater
@@ -57,13 +61,25 @@ async def async_setup_entry(
     entry.async_on_unload(client.async_close)
     try:
         device_info = await client.async_get_device_info()
+    except SamsungFrameApiClientCommunicationError as exception:
+        raise ConfigEntryNotReady(
+            translation_domain=DOMAIN,
+            translation_key="tv_unreachable",
+            translation_placeholders={"error": str(exception)},
+        ) from exception
     except SamsungFrameApiClientError as exception:
-        raise ConfigEntryNotReady(exception) from exception
+        raise ConfigEntryNotReady(
+            translation_domain=DOMAIN,
+            translation_key="unexpected_answer",
+            translation_placeholders={"error": str(exception)},
+        ) from exception
 
     identity = SamsungFrameDeviceIdentity(hass, entry)
     if not identity.is_same_tv(device_info):
-        msg = f"Failed to set up the TV: another TV answers at {config['host']}"
-        raise ConfigEntryNotReady(msg)
+        raise ConfigEntryNotReady(
+            translation_domain=DOMAIN,
+            translation_key="another_tv",
+        )
     identity.async_adopt(device_info)
 
     artwork_names = SamsungFrameArtworkNames(hass, entry.entry_id)

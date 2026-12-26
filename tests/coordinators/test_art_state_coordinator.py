@@ -1,46 +1,66 @@
 import pytest
-from homeassistant.exceptions import ConfigEntryAuthFailed
-from homeassistant.helpers.update_coordinator import UpdateFailed
+from homeassistant.config_entries import SOURCE_REAUTH
+from homeassistant.const import STATE_ON, STATE_UNAVAILABLE
+from pytest_homeassistant.common import async_fire_time_changed
 
 from custom_components.samsung_frame.api import (
     SamsungFrameApiClientAuthenticationError,
     SamsungFrameApiClientCommunicationError,
+    SamsungFrameApiClientError,
 )
 
-from ..conftest import ART_STATE
+OFF = SamsungFrameApiClientCommunicationError("Failed to read: TimeoutError")
+SWITCH = "switch.living_room_tv_art_mode"
 
 
-async def test_update_returns_art_state(hass, setup_integration):
-    coordinator = setup_integration.runtime_data.coordinator
-    assert await coordinator._async_update_data() == ART_STATE
+@pytest.fixture
+def poll(hass, freezer, setup_integration):
+    """Wait for the next poll and return the state of the switch."""
+
+    async def _poll() -> str:
+        coordinator = setup_integration.runtime_data.coordinator
+        freezer.tick(coordinator.update_interval * 1.1)
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done(wait_background_tasks=True)
+        return hass.states.get(SWITCH).state
+
+    return _poll
 
 
-async def test_authentication_error_starts_reauth(
-    hass, setup_integration, mock_api_client
+async def test_a_tv_that_is_off_is_unavailable_at_once_and_returns(
+    poll, mock_api_client
 ):
+    mock_api_client.async_get_art_state.side_effect = OFF
+    assert await poll() == STATE_UNAVAILABLE
+    assert await poll() == STATE_UNAVAILABLE
+    mock_api_client.async_get_art_state.side_effect = None
+    assert await poll() == STATE_ON
+
+
+@pytest.mark.parametrize(
+    ("exception", "level"),
+    [(OFF, "INFO"), (SamsungFrameApiClientError("Failed to read: odd"), "ERROR")],
+)
+async def test_an_outage_is_logged_once(
+    poll, mock_api_client, caplog, exception, level
+):
+    mock_api_client.async_get_art_state.side_effect = exception
+    for _ in range(4):
+        await poll()
+    [record] = [r for r in caplog.records if str(exception) in r.getMessage()]
+    assert record.levelname == level
+
+
+async def test_a_rejected_pairing_starts_reauth(hass, poll, mock_api_client):
     mock_api_client.async_get_art_state.side_effect = (
         SamsungFrameApiClientAuthenticationError("refused")
     )
-    with pytest.raises(ConfigEntryAuthFailed):
-        await setup_integration.runtime_data.coordinator._async_update_data()
+    assert await poll() == STATE_UNAVAILABLE
+    [flow] = hass.config_entries.flow.async_progress()
+    assert flow["context"]["source"] == SOURCE_REAUTH
 
 
-async def test_communication_error_raises_update_failed(
-    hass, setup_integration, mock_api_client
-):
-    mock_api_client.async_get_art_state.side_effect = (
-        SamsungFrameApiClientCommunicationError("down")
-    )
-    with pytest.raises(UpdateFailed):
-        await setup_integration.runtime_data.coordinator._async_update_data()
-
-
-async def test_failed_refresh_marks_entities_unavailable(
-    hass, setup_integration, mock_api_client
-):
-    mock_api_client.async_get_art_state.side_effect = (
-        SamsungFrameApiClientCommunicationError("down")
-    )
-    await setup_integration.runtime_data.coordinator.async_refresh()
-    await hass.async_block_till_done()
-    assert hass.states.get("switch.living_room_tv_art_mode").state == "unavailable"
+async def test_a_tv_that_is_off_never_asks_to_pair(hass, poll, mock_api_client):
+    mock_api_client.async_get_art_state.side_effect = OFF
+    await poll()
+    assert not hass.config_entries.flow.async_progress()
