@@ -120,8 +120,9 @@ async def test_artists_drill_down(hass, client):
     ],
 )
 async def test_unknown_folders_raise(hass, client, identifier):
-    with pytest.raises(BrowseError):
+    with pytest.raises(BrowseError) as error:
         await _browse(hass, client, identifier)
+    assert error.value.translation_key == "unknown_gallery_item"
 
 
 async def test_artist_index_missing_from_the_tabs_keeps_a_generic_title(hass, client):
@@ -131,8 +132,10 @@ async def test_artist_index_missing_from_the_tabs_keeps_a_generic_title(hass, cl
 
 async def test_gallery_errors_become_browse_errors(hass, client):
     client.async_get_recent_artworks.side_effect = ReframedGalleryError("down")
-    with pytest.raises(BrowseError):
+    with pytest.raises(BrowseError) as error:
         await _browse(hass, client, "recent")
+    assert error.value.translation_key == "gallery_unavailable"
+    assert error.value.translation_placeholders == {"error": "down"}
 
 
 async def test_resolve_artwork_to_original(hass, client):
@@ -154,13 +157,15 @@ async def test_resolve_artwork_to_original(hass, client):
         "artwork/a/b.jpg",
         "artwork/notes.txt",
         "artwork/x.jpg?y",
+        "artwork/x.jpg\n",
     ],
 )
 async def test_resolve_rejects_anything_else(hass, client, identifier):
-    with pytest.raises(Unresolvable):
+    with pytest.raises(Unresolvable) as error:
         await SamsungFrameMediaSource(client).async_resolve_media(
             _item(hass, identifier)
         )
+    assert error.value.translation_key == "unknown_gallery_item"
 
 
 async def test_media_source_registered_with_the_integration(

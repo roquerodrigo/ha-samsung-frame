@@ -3,6 +3,7 @@
 import asyncio
 import re
 import time
+from http import HTTPStatus
 from typing import TYPE_CHECKING
 
 import aiohttp
@@ -24,6 +25,9 @@ USER_AGENT = (
 )
 REQUEST_TIMEOUT_SECONDS = 15
 PAGE_CACHE_SECONDS = 3600
+# Dozens of times the largest page of the site.
+MAX_PAGE_BYTES = 10 * 1024 * 1024
+READ_CHUNK_BYTES = 64 * 1024
 
 _ARTWORK_PATH = re.compile(r"^/(?!collections/|artists/)[a-z0-9-]+/[a-z0-9-]+$")
 _ARTIST_PATH = re.compile(r"^/([a-z0-9-]+)$")
@@ -110,11 +114,14 @@ class ReframedGalleryClient:
 
     async def _async_page(self, path: str) -> str:
         async with self._lock:
-            cached = self._pages.get(path)
-            if cached is not None and time.monotonic() - cached[0] < (
-                PAGE_CACHE_SECONDS
-            ):
-                return cached[1]
+            now = time.monotonic()
+            self._pages = {
+                cached_path: page
+                for cached_path, page in self._pages.items()
+                if now - page[0] < PAGE_CACHE_SECONDS
+            }
+            if path in self._pages:
+                return self._pages[path][1]
             html = await self._async_download(path)
             self._pages[path] = (time.monotonic(), html)
             return html
@@ -129,11 +136,22 @@ class ReframedGalleryClient:
                     headers={"User-Agent": USER_AGENT},
                 ) as response,
             ):
-                response.raise_for_status()
-                return await response.text()
-        except (TimeoutError, aiohttp.ClientError) as exception:
-            msg = f"Failed to fetch the Reframed Gallery page {path}: {exception}"
-            raise ReframedGalleryError(msg) from exception
+                if response.status >= HTTPStatus.BAD_REQUEST:
+                    raise _page_error(path, f"HTTP {response.status}")
+                content = bytearray()
+                async for chunk in response.content.iter_chunked(READ_CHUNK_BYTES):
+                    content.extend(chunk)
+                    if len(content) > MAX_PAGE_BYTES:
+                        raise _page_error(path, "the page is too large")
+                return content.decode()
+        except (TimeoutError, aiohttp.ClientError, UnicodeDecodeError) as exception:
+            raise _page_error(path, type(exception).__name__) from exception
+
+
+def _page_error(path: str, cause: str) -> ReframedGalleryError:
+    return ReframedGalleryError(
+        f"Failed to fetch the Reframed Gallery page {path}: {cause}"
+    )
 
 
 def _artworks(tiles: Iterable[ReframedTile]) -> tuple[ReframedArtwork, ...]:

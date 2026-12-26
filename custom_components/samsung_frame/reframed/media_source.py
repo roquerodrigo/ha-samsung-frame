@@ -30,9 +30,9 @@ ARTIST_INDEX = "artist-index"
 ARTIST = "artist"
 ARTWORK = "artwork"
 
-_SLUG = re.compile(r"^[a-z0-9-]+$")
-_PAGE = re.compile(r"^\d+$")
-_FILE_PATH = re.compile(r"^[^/?#]+\.(?:jpe?g|png)$", re.IGNORECASE)
+_SLUG = re.compile(r"[a-z0-9-]+")
+_PAGE = re.compile(r"\d+")
+_FILE_PATH = re.compile(r"[^/?#]+\.(?:jpe?g|png)", re.IGNORECASE)
 
 
 class SamsungFrameMediaSource(MediaSource):
@@ -56,9 +56,12 @@ class SamsungFrameMediaSource(MediaSource):
     async def async_resolve_media(self, item: MediaSourceItem) -> PlayMedia:
         """Resolve an artwork to its full-resolution image."""
         kind, _, value = (item.identifier or "").partition("/")
-        if kind != ARTWORK or not _FILE_PATH.match(value):
-            msg = f"Unknown Reframed Gallery item: {item.identifier}"
-            raise Unresolvable(msg)
+        if kind != ARTWORK or not _FILE_PATH.fullmatch(value):
+            raise Unresolvable(
+                translation_domain=DOMAIN,
+                translation_key="unknown_gallery_item",
+                translation_placeholders={"identifier": item.identifier or ""},
+            )
         artwork = ReframedArtwork(file_path=value, title="", thumbnail_url="")
         return PlayMedia(artwork.image_url, artwork.mime_type)
 
@@ -69,7 +72,11 @@ class SamsungFrameMediaSource(MediaSource):
         try:
             return await self._async_browse(kind, value)
         except ReframedGalleryError as exception:
-            raise BrowseError(str(exception)) from exception
+            raise BrowseError(
+                translation_domain=DOMAIN,
+                translation_key="gallery_unavailable",
+                translation_placeholders={"error": str(exception)},
+            ) from exception
 
     async def _async_browse(self, kind: str, value: str) -> BrowseMediaSource:
         if not kind:
@@ -92,10 +99,13 @@ class SamsungFrameMediaSource(MediaSource):
             ARTIST: (_SLUG, self._async_browse_artist),
         }
         pattern, handler = handlers.get(kind, (None, None))
-        valid_value = bool(pattern.match(value)) if pattern else not value
+        valid_value = bool(pattern.fullmatch(value)) if pattern else not value
         if handler is None or not valid_value:
-            msg = f"Unknown Reframed Gallery folder: {kind}/{value}"
-            raise BrowseError(msg)
+            raise BrowseError(
+                translation_domain=DOMAIN,
+                translation_key="unknown_gallery_item",
+                translation_placeholders={"identifier": f"{kind}/{value}"},
+            )
         return await handler(value)
 
     async def _async_browse_recent(self, _: str) -> BrowseMediaSource:
