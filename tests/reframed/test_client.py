@@ -11,7 +11,7 @@ from custom_components.samsung_frame.reframed import (
     ReframedGalleryClient,
     ReframedGalleryError,
 )
-from custom_components.samsung_frame.reframed.client import USER_AGENT
+from custom_components.samsung_frame.reframed.client import MAX_PAGE_BYTES, USER_AGENT
 
 from .. import reframed_pages as pages
 
@@ -127,9 +127,10 @@ async def test_artist_artworks_skip_other_artists(hass, aioclient_mock):
     ]
 
 
-async def test_http_error_raises(hass, aioclient_mock):
-    aioclient_mock.get(f"{BASE}/recent", status=503)
-    with pytest.raises(ReframedGalleryError):
+@pytest.mark.parametrize("status", [400, 404, 503])
+async def test_http_error_raises(hass, aioclient_mock, status):
+    aioclient_mock.get(f"{BASE}/recent", status=status, text=pages.RECENT)
+    with pytest.raises(ReframedGalleryError, match=f"HTTP {status}"):
         await _client(hass).async_get_recent_artworks()
 
 
@@ -159,6 +160,13 @@ async def test_expired_pages_are_forgotten(hass, aioclient_mock):
     client._pages["/recent"] = (fetched_at - 3601, html)
     await client.async_get_collections()
     assert list(client._pages) == ["/collections"]
+
+
+async def test_the_limit_of_a_page(hass, aioclient_mock):
+    assert MAX_PAGE_BYTES == 10 * 1024 * 1024
+    aioclient_mock.get(f"{BASE}/recent", content=b"x" * 10)
+    with patch("custom_components.samsung_frame.reframed.client.MAX_PAGE_BYTES", 10):
+        assert (await _client(hass).async_get_recent_artworks()).artworks == ()
 
 
 @pytest.mark.parametrize("content", [b"x" * 11, b"\xff\xfe"])
