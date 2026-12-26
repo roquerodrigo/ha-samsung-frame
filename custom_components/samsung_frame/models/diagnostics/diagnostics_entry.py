@@ -9,7 +9,6 @@ if TYPE_CHECKING:
 class SamsungFrameDiagnosticsEntry(TypedDict):
     """Entry section of the diagnostics dump."""
 
-    title: str
     version: int
     domain: str
     data: JsonObject
