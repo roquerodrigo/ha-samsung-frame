@@ -11,5 +11,5 @@ class SamsungFrameDiagnosticsPayload(TypedDict):
     """Payload of the diagnostics dump."""
 
     entry: SamsungFrameDiagnosticsEntry
-    device: JsonObject
-    coordinator_data: JsonObject
+    device: JsonObject | None
+    coordinator_data: JsonObject | None
