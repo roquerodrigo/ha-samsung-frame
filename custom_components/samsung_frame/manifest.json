@@ -1,10 +1,16 @@
 {
   "domain": "samsung_frame",
   "name": "Samsung The Frame",
+  "categories": [
+    "media_entertainment.tv_streaming"
+  ],
   "codeowners": [
     "@roquerodrigo"
   ],
   "config_flow": true,
+  "connectivity": [
+    "network"
+  ],
   "dependencies": [
     "media_source"
   ],
@@ -16,7 +22,7 @@
     "samsungtvws"
   ],
   "requirements": [
-    "samsungtvws>=3.0.6"
+    "samsungtvws>=3.0.7"
   ],
   "version": "1.1.0"
 }

@@ -51,6 +51,9 @@
                 "description": "Tune how often the art mode state is read from the TV.",
                 "data": {
                     "scan_interval": "Polling interval (seconds)"
+                },
+                "data_description": {
+                    "scan_interval": "How often the TV is asked whether it shows art and which artwork. At least 10 seconds."
                 }
             }
         }
@@ -200,6 +203,21 @@
         }
     },
     "exceptions": {
+        "tv_unreachable": {
+            "message": "The TV does not answer. {error}"
+        },
+        "unexpected_answer": {
+            "message": "The TV gave an unexpected answer. {error}"
+        },
+        "pairing_rejected": {
+            "message": "The TV no longer accepts the pairing."
+        },
+        "another_tv": {
+            "message": "Another TV answers at the configured address."
+        },
+        "tv_in_another_entry": {
+            "message": "Another entry already controls this TV. Delete one of them."
+        },
         "entry_not_found": {
             "message": "No Samsung The Frame entry with ID {entry_id} exists."
         },
@@ -228,13 +246,34 @@
             "message": "Unable to resolve the media {media_content_id}."
         },
         "image_download_failed": {
-            "message": "Failed to download the image."
+            "message": "Failed to download the image: {error}."
         },
         "replace_failed": {
             "message": "The artwork was uploaded, but the previous artworks named {name} could not be deleted from the TV."
         },
         "delete_all_photos_failed": {
             "message": "Failed to delete the photos from the TV."
+        },
+        "invalid_content_id": {
+            "message": "\"{content_id}\" is not a content ID."
+        },
+        "name_too_long": {
+            "message": "The name of an artwork can have at most {limit} characters."
+        },
+        "image_too_large": {
+            "message": "The image is larger than {limit} MB, the most that can be uploaded."
+        },
+        "image_not_read": {
+            "message": "Unable to read the media {media_content_id}."
+        },
+        "show_failed": {
+            "message": "The artwork was uploaded as {content_id}, but the TV could not show it."
+        },
+        "unknown_gallery_item": {
+            "message": "Reframed Gallery has no item {identifier}."
+        },
+        "gallery_unavailable": {
+            "message": "Reframed Gallery is not available. {error}"
         }
     }
 }

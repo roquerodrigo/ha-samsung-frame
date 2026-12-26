@@ -51,6 +51,9 @@
                 "description": "Ajuste a frequência com que o estado do Modo Arte é lido da TV.",
                 "data": {
                     "scan_interval": "Intervalo de atualização (segundos)"
+                },
+                "data_description": {
+                    "scan_interval": "De quanto em quanto tempo o Home Assistant pergunta à TV se ela está exibindo arte e qual obra. No mínimo 10 segundos."
                 }
             }
         }
@@ -200,6 +203,21 @@
         }
     },
     "exceptions": {
+        "tv_unreachable": {
+            "message": "A TV não responde. {error}"
+        },
+        "unexpected_answer": {
+            "message": "A TV deu uma resposta inesperada. {error}"
+        },
+        "pairing_rejected": {
+            "message": "A TV não aceita mais o pareamento."
+        },
+        "another_tv": {
+            "message": "Outra TV responde no endereço configurado."
+        },
+        "tv_in_another_entry": {
+            "message": "Outra entrada já controla esta TV. Exclua uma delas."
+        },
         "entry_not_found": {
             "message": "Não existe entrada do Samsung The Frame com o ID {entry_id}."
         },
@@ -228,13 +246,34 @@
             "message": "Não foi possível resolver a mídia {media_content_id}."
         },
         "image_download_failed": {
-            "message": "Falha ao baixar a imagem."
+            "message": "Falha ao baixar a imagem: {error}."
         },
         "replace_failed": {
             "message": "A obra foi enviada, mas não foi possível excluir da TV as obras anteriores chamadas {name}."
         },
         "delete_all_photos_failed": {
             "message": "Falha ao excluir as fotos da TV."
+        },
+        "invalid_content_id": {
+            "message": "\"{content_id}\" não é um ID de conteúdo."
+        },
+        "name_too_long": {
+            "message": "O nome de uma obra pode ter no máximo {limit} caracteres."
+        },
+        "image_too_large": {
+            "message": "A imagem tem mais de {limit} MB, o máximo que pode ser enviado."
+        },
+        "image_not_read": {
+            "message": "Não foi possível ler a mídia {media_content_id}."
+        },
+        "show_failed": {
+            "message": "A obra foi enviada como {content_id}, mas a TV não conseguiu exibi-la."
+        },
+        "unknown_gallery_item": {
+            "message": "A Reframed Gallery não tem o item {identifier}."
+        },
+        "gallery_unavailable": {
+            "message": "A Reframed Gallery não está disponível. {error}"
         }
     }
 }

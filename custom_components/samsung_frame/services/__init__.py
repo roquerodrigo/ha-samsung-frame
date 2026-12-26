@@ -1,7 +1,5 @@
 """Integration-level actions for samsung_frame."""
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING
 
 from homeassistant.core import SupportsResponse

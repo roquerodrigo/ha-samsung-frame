@@ -1,8 +1,7 @@
 """Turn the image an action points at into bytes the TV accepts."""
 
-from __future__ import annotations
-
 import asyncio
+from http import HTTPStatus
 from typing import TYPE_CHECKING
 
 import aiohttp
@@ -10,14 +9,22 @@ from homeassistant.components import media_source
 from homeassistant.components.media_player.browse_media import (
     async_process_play_media_url,
 )
+from homeassistant.components.media_source.error import MediaSourceError
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from ..const import DOMAIN, DOWNLOAD_TIMEOUT_SECONDS
-from ..data import SamsungFrameArtworkImage
+from ..const import DOMAIN
+from ..models import SamsungFrameArtworkImage
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from homeassistant.core import HomeAssistant
+
+DOWNLOAD_TIMEOUT_SECONDS = 30
+DOWNLOAD_CHUNK_BYTES = 64 * 1024
+# Several times a 4K picture, and still little enough to hold in memory.
+MAX_IMAGE_BYTES = 50 * 1024 * 1024
 
 _JPEG_SIGNATURE = b"\xff\xd8\xff"
 _PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
@@ -63,7 +70,7 @@ class SamsungFrameArtworkImageLoader:
             play_media = await media_source.async_resolve_media(
                 self._hass, media_content_id, None
             )
-        except media_source.Unresolvable as exception:
+        except MediaSourceError as exception:
             raise ServiceValidationError(
                 translation_domain=DOMAIN,
                 translation_key="image_not_resolved",
@@ -71,22 +78,59 @@ class SamsungFrameArtworkImageLoader:
             ) from exception
 
         if play_media.path is not None:
-            return await self._hass.async_add_executor_job(play_media.path.read_bytes)
+            return await self._async_read_file(play_media.path, media_content_id)
         return await self._async_download(
             async_process_play_media_url(self._hass, play_media.url)
         )
 
+    async def _async_read_file(self, path: Path, media_content_id: str) -> bytes:
+        def read() -> bytes:
+            with path.open("rb") as file:
+                return file.read(MAX_IMAGE_BYTES + 1)
+
+        try:
+            content = await self._hass.async_add_executor_job(read)
+        except OSError as exception:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="image_not_read",
+                translation_placeholders={"media_content_id": media_content_id},
+            ) from exception
+        _raise_if_too_large(len(content))
+        return content
+
     async def _async_download(self, url: str) -> bytes:
-        session = async_get_clientsession(self._hass)
+        """Download the image, giving up as soon as it is too large."""
+        content = bytearray()
         try:
             async with (
                 asyncio.timeout(DOWNLOAD_TIMEOUT_SECONDS),
-                session.get(url) as response,
+                async_get_clientsession(self._hass).get(url) as response,
             ):
-                response.raise_for_status()
-                return await response.read()
+                if response.status >= HTTPStatus.BAD_REQUEST:
+                    cause = f"HTTP {response.status}"
+                    raise _download_error(cause)
+                async for chunk in response.content.iter_chunked(DOWNLOAD_CHUNK_BYTES):
+                    content.extend(chunk)
+                    _raise_if_too_large(len(content))
         except (TimeoutError, aiohttp.ClientError) as exception:
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="image_download_failed",
-            ) from exception
+            # The text of the exception may quote the URL, credentials included.
+            raise _download_error(type(exception).__name__) from None
+        return bytes(content)
+
+
+def _raise_if_too_large(size: int) -> None:
+    if size > MAX_IMAGE_BYTES:
+        raise ServiceValidationError(
+            translation_domain=DOMAIN,
+            translation_key="image_too_large",
+            translation_placeholders={"limit": str(MAX_IMAGE_BYTES // 1024**2)},
+        )
+
+
+def _download_error(cause: str) -> HomeAssistantError:
+    return HomeAssistantError(
+        translation_domain=DOMAIN,
+        translation_key="image_download_failed",
+        translation_placeholders={"error": cause},
+    )

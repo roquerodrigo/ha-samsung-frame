@@ -2,7 +2,7 @@
 
 Style conventions for the `ha-samsung-frame` project. Before committing,
 run `uv run ruff format --check .`, `uv run ruff check .` and
-`uv run mypy custom_components/samsung_frame` — all must exit cleanly.
+`uv run mypy` — all must exit cleanly.
 `uv run pytest` (with the 90 % coverage gate) follows.
 
 **Always read this file before adding or restructuring code.**
@@ -45,82 +45,91 @@ run `uv run ruff format --check .`, `uv run ruff check .` and
 
 ## File organization
 
-- **One top-level class per file — including TypedDicts and dataclasses.**
-  Multiple semantically related classes (exception families, sensor entities
-  for one platform, the typed payloads and runtime data) get grouped into a
-  package directory with one class per submodule and an `__init__.py`
-  re-exporting the public symbols.
-  - Example: `exceptions/` contains `api_client_error.py`,
-    `api_client_communication_error.py`, `api_client_authentication_error.py`,
-    plus `__init__.py`.
-  - Example: `data/` contains `art_state.py`, `config_data.py`,
-    `device_info.py`, `options_data.py`, `diagnostics_entry.py`,
-    `diagnostics_payload.py`, `runtime.py` and more, plus an `__init__.py`. Every TypedDict and dataclass gets its own file — a flat
-    multi-class `data.py` is migration debt, not a valid layout.
-  - **Relaxations**: a TypedDict or `type` alias consumed by a single module
-    may live in that consuming module instead of its own file, and leaf
-    dataclasses that describe fragments of the same payload may share one
-    module. The package-with-one-class-per-submodule layout remains the
-    default the moment a shape is shared across modules.
-- **`type` aliases are the exception: they live in `data/__init__.py`**
-  alongside the re-exports (`SamsungFrameConfigEntry`), not in their own
-  files.
-- **Helper functions** may live in the same file as the single class that uses
-  them (e.g. `_translated_errors` in `api.py`).
+- **The root of the integration holds only the modules Home Assistant looks up
+  by name** (`__init__.py`, `config_flow.py`, `diagnostics.py`,
+  `media_source.py`), plus `const.py`. Everything else lives in a package named
+  after its concept:
+
+  | Package | Holds |
+  |---|---|
+  | `api/` | `client.py`, `deadline.py`, `error_translation.py`, `parsers/` (answer of the TV to model) and `exceptions/` |
+  | `coordinators/` | the coordinator, and `command.py`, which every entity and action sends its commands through |
+  | `entities/` | the base entity |
+  | `flows/` | the options flow and one form schema builder per file |
+  | `identity/` | what recognizes the TV when its identifier changes |
+  | `models/` | the data types, grouped by subject (`artwork/`, `config/`, `diagnostics/`, `gallery/`, `tv/`) |
+  | `reframed/` | the client, the page parsers and the media source of Reframed Gallery |
+  | `services/` | one handler per action, and what they share |
+  | `storage/` | the `Store` with the artwork names |
+  | `button/`, `sensor/`, `switch/` | one entity per file, and `__init__.py` with `PARALLEL_UPDATES` and `async_setup_entry` |
+
+- **One top-level class per file, with no exceptions**: entities, models,
+  TypedDicts, enums and exceptions. A platform is a package even with a single
+  entity.
+- Group by concept, then by kind. Split a package that starts to mix two
+  subjects, and do not repeat its name in the files inside it.
+- A package re-exports in `__init__.py` what the outside uses.
+- A helper function lives in the file of the class that uses it, or in a file
+  named after what it does. `type` aliases live next to the model they
+  describe; the JSON ones are in `models/json_types.py`.
 - **`__init__.py` of the integration package** wires `async_setup` (action
   registration), `async_setup_entry`, `async_unload_entry`,
   `async_remove_entry`, `async_remove_config_entry_device` and nothing else.
-  There is no update listener: `SamsungFrameOptionsFlow` extends
-  `OptionsFlowWithReload`, so only an options change reloads the entry and the
-  coordinator can rewrite the stored token without one.
+
+## Models
+
+- A model is a **clean value**: `@dataclass(frozen=True, slots=True)` with
+  fields, and at most properties that only read them.
+- No conversion inside it (`from_api`, `to_dict`), no I/O and no Home Assistant.
+  A parser in `api/parsers/` turns the answer of the TV into the model, checks
+  its types and raises `SamsungFrameApiClientError` on a surprise. A missing
+  value is `None`, never 0, `False` or an empty string.
+- `TypedDict` only for what really is JSON: the entry data, the options, the
+  stored names and the diagnostics.
 
 ## Entities: one class per entity
 
 - **One class per entity.** Every entity gets its own dedicated class — never
   share a generic class parameterized by an `EntityDescription` subclass with
   callable fields like `value_fn` or `action_fn`. Encode the entity's behaviour
-  directly in its class via `@property` and class-level `_attr_*` constants
-  (or a plain `EntityDescription` instance assigned at the class level).
+  directly in its class via `@property` and class-level `_attr_*` constants.
   - Don't write an `<DOMAIN><Platform>Description` subclass with a
     `value_fn` / `action_fn` field.
-  - Do write `<DOMAIN><Name><Platform>` (e.g. `SamsungFrameStatusSensor`,
-    `SamsungFrameCancelButton`, `SamsungFrameDoorBinarySensor`).
+  - Do write `<DOMAIN><Name><Platform>` (e.g. `SamsungFrameCurrentArtworkSensor`,
+    `SamsungFrameDeleteAllPhotosButton`, `SamsungFrameArtModeSwitch`).
 - The reason: each entity is a discrete contract; mixing them through a
   generic class hides the contract behind indirection and discourages per-entity
   refinement (icons, state attributes, custom logic).
-- **Entity icons live in `icons.json`**
-  (`entity.<platform>.<translation_key>.default`), keyed by the entity's
-  `translation_key` — not in `_attr_icon`. The icons file supports state- and
-  range-based variants and keeps presentation out of Python.
+- **Everything that describes an entity is declared in its class**, the icon
+  included: `_attr_icon` when it is fixed, an `icon` property when it follows
+  the state. Only names and state labels live elsewhere, in `translations/`,
+  because each language has its own. `icons.json` holds only the
+  icons of the actions, which Home Assistant reads from there.
 
 ## Naming
 
-- Public classes are prefixed with `SamsungFrame` (rename to
-  `<YourDomain>` when forking).
+- Public classes are prefixed with `SamsungFrame`, and those of the catalogue
+  with `Reframed`.
 - Concrete platform entities end with the entity type:
-  `SamsungFrameSensor`, `SamsungFrameBinarySensor`,
-  `SamsungFrameSwitch`.
+  `SamsungFrameCurrentArtworkSensor`, `SamsungFrameArtModeSwitch`,
+  `SamsungFrameDeleteAllPhotosButton`.
 - Exception classes end with `Error`: `SamsungFrameApiClientError`,
-  `…CommunicationError`, `…AuthenticationError`.
+  `…CommunicationError`, `…AuthenticationError`, `ReframedGalleryError`.
 - Private attributes / functions are prefixed with `_`.
 
 ## Typing
 
-**Strict typing. No generics, no `Any`.** Mypy (`uv run mypy custom_components/samsung_frame`) enforces this.
+**Strict typing. No generics, no `Any`.** Mypy (`uv run mypy`) enforces this.
 
 Banned: `typing.Any`, `object` as a value type, bare `dict` / `list` / `tuple` /
 `set`, `dict[str, Any]`, `Mapping[str, Any]`.
 
 Required:
 
-- `TypedDict` for known dict / JSON shapes (see the `data/` package for the
-  canonical examples: `SamsungFrameArtState`, `SamsungFrameConfigData`,
-  `SamsungFrameOptionsData`, `SamsungFrameDiagnosticsPayload`,
-  one per file).
-- `@dataclass` for structured records (`SamsungFrameData` in
-  `data/runtime.py`).
-- Named `type` aliases for shared shapes — `SamsungFrameConfigEntry` in
-  `data/__init__.py`.
+- Frozen dataclasses for the models and `TypedDict` for persisted JSON (see
+  "Models").
+- Named `type` aliases for recursive / shared shapes — `JsonPrimitive`,
+  `JsonValue`, `JsonObject` in `models/json_types.py`.
 - `frozenset[str]` / `tuple[str, ...]` for fixed string collections.
 - `cast("TypedDictName", value)` at HA framework boundaries that hand us a
   permissive type (e.g. `entry.data` is `MappingProxyType[str, Any]`).
@@ -132,32 +141,24 @@ with a one-line comment explaining the deliberate narrowing — see
 
 ## Properties and `__init__`
 
-- **Always prefer `@property`** over assigning `_attr_*` values in `__init__`.
-  Properties are computed lazily from backing fields stored on the parent class
-  (e.g. `self.coordinator`, `self.entity_description`).
+- **A fixed value is an `_attr_*` constant of the class; a value that can change
+  is a `@property`.** `translation_key`, `icon`, `device_class`, units and `options` are
+  constants. `unique_id`, `device_info`, `available` and the state are
+  properties. `sensor/current_artwork_sensor.py` is the example.
+- **Never assign `_attr_*` in `__init__` or in a method.** State the entity owns
+  itself is a private field read by a property.
 - When the body of `__init__` would only call `super().__init__(...)`, omit
   `__init__` entirely and let Python inherit the parent.
-- Class-level constants like `_attr_has_entity_name = True` and
-  `_attr_translation_key = "art_mode"` are fine — they don't depend on instance
-  state.
 
 ## Imports
 
-- Always start every module with `from __future__ import annotations` so type
-  hints become lazy strings and the runtime cost of `if TYPE_CHECKING` imports
-  is zero.
-- Same-package relative imports (`from .module import …`) are the default.
-- Move type-only imports into a `TYPE_CHECKING` block (Ruff `TC001`/`TC003`):
-
-  ```python
-  from __future__ import annotations
-  from typing import TYPE_CHECKING
-
-  if TYPE_CHECKING:
-      from collections.abc import Mapping
-      from .data import SamsungFrameConfigData
-  ```
-
+- No `from __future__ import annotations`. Python 3.14 evaluates annotations
+  only when they are read, so a name imported under `TYPE_CHECKING` needs no
+  quotes. Quotes remain in `cast("Name", value)` and in the brackets of a base
+  class.
+- Relative imports (`from .module import …`, `from ..models import …`) are the
+  convention, and `TID252` is ignored for the whole project.
+- Move type-only imports into a `TYPE_CHECKING` block (Ruff `TC001`/`TC003`).
 - `noqa` comments are reserved for unavoidable framework constraints (e.g.
   `# noqa: ARG001` for HA-framework callback parameters that must exist but go
   unused). Document the reason inline if non-obvious. Never silence to "make
@@ -209,66 +210,66 @@ with a one-line comment explaining the deliberate narrowing — see
 
 - Format: `"Failed to <verb> <object>: <cause>"` where `<cause>` is the
   exception or a short reason. Keep them short and grep-able.
-- Pre-validate inputs before the network call so user-facing errors point at
-  the bad input, not a downstream traceback (`config_flow._validate` rejects
-  malformed credentials before contacting the API).
-- Custom exceptions get the same hierarchy:
-  `SamsungFrameApiClientError` (base) → `…CommunicationError` (timeout,
-  connection, DNS) and `…AuthenticationError` (401/403). Wrap raw upstream
-  errors at the API client boundary; everything above only catches the
-  custom hierarchy.
+- What a person passes to an action is checked before anything is sent to the
+  TV, and raises `ServiceValidationError` (`services/content_id.py`,
+  `services/artwork_name.py`, `services/artwork_image_loader.py`).
+- Custom exceptions share a hierarchy: `SamsungFrameApiClientError` (base) →
+  `…CommunicationError` (the TV did not answer) and `…AuthenticationError` (the
+  TV refused the pairing). `api/error_translation.py` is the only place that
+  knows the exceptions of the library; everything above catches only ours.
+- An error of the client never chains the one of the library (`from None`):
+  its text may hold the pairing token, and the traceback would print it.
+- Every error that reaches the user carries a `translation_key`.
 
 ## Coordinator and runtime data
 
-- All API state flows through `entry.runtime_data: SamsungFrameData`
-  (`data/runtime.py`). Never store integration state in `hass.data` — `runtime_data` is
-  auto-discarded on unload, the legacy `hass.data[DOMAIN][entry_id]` pattern is
-  not.
-- The coordinator is typed as `DataUpdateCoordinator[SamsungFrameArtState]`. `_async_update_data` returns
-  the typed payload.
-- Use `await coordinator.async_config_entry_first_refresh()` during
-  `async_setup_entry` (not `async_refresh()`) — a failed first refresh raises
-  `ConfigEntryNotReady` and HA retries with backoff automatically.
-- Pass `always_update=False` to the coordinator when the payload TypedDict
-  compares cleanly with `__eq__`; HA then skips listener callbacks and state
-  writes when the data hasn't changed.
-- Use `self.async_contexts()` inside `_async_update_data` to scope API work to
-  the entities currently subscribed — disabled entities shouldn't drive
-  network calls.
+- All state flows through `entry.runtime_data: SamsungFrameData`
+  (`models/runtime_data.py`), never `hass.data`. It does not exist on an
+  unloaded entry: a hook that can run on one checks `entry.state` first.
+- The coordinator is typed as `DataUpdateCoordinator["SamsungFrameArtState"]`,
+  and `_async_update_data` returns the model.
+- `await coordinator.async_config_entry_first_refresh()` runs during
+  `async_setup_entry`: a failed first refresh raises `ConfigEntryNotReady` and
+  Home Assistant retries.
+- `always_update=False`: a frozen dataclass compares by value, so listeners run
+  only when something changed.
 - Error mapping inside `_async_update_data`:
-  - Communication errors → `raise UpdateFailed("Failed to …: %s" % err)`. Pass
-    `retry_after=<seconds>` when the upstream signals an explicit backoff (e.g.
-    HTTP 429 `Retry-After`).
-  - Authentication errors → `raise ConfigEntryAuthFailed(...)` — HA cancels
-    further updates and starts the `SOURCE_REAUTH` flow.
-  - Never let raw upstream exception strings reach `UpdateFailed` when they
-    could carry tokens; convert to a sanitized message at the API client.
+  - Communication errors → `UpdateFailedUnreachable`, which Home Assistant logs
+    as information. There is no grace period with old data: a TV that does not
+    answer was turned off, and the entities show it at once.
+  - Authentication errors → `ConfigEntryAuthFailed`, which starts the reauth
+    flow.
+  - Any other error of the client → `UpdateFailed`.
+- **Commands** go through `async_run_command`, which translates the errors of
+  the client and reads the TV again after a failure.
 
 ## Config / options / diagnostics / actions
 
 - `config_flow.py` carries `user`, `pair`, `reauth`, `reauth_confirm` and
-  `reconfigure` steps. The host steps share `_host_schema` and
-  `_async_read_device_info`; the pairing steps share `_async_pair`.
-- `options_flow.py` holds the single `SamsungFrameOptionsFlow`
-  class. New options keys go into the `SamsungFrameOptionsData`
-  TypedDict in `data/options_data.py`.
+  `reconfigure` steps. The host steps share `build_host_schema` and
+  `_async_read_device_info`; the pairing steps share `_async_pair`. Each closes
+  the client it creates.
+- There is no update listener: `SamsungFrameOptionsFlow` extends
+  `OptionsFlowWithReload`, and reauth and reconfigure reload through
+  `async_update_reload_and_abort`. New options keys go into the
+  `SamsungFrameOptionsData` TypedDict in `models/config/options_data.py`.
 - `diagnostics.py` returns `SamsungFrameDiagnosticsPayload`. Sensitive
-  keys go into the `TO_REDACT: frozenset[str]` constant.
+  keys go into the `TO_REDACT: frozenset[str]` constant. The entry title is left
+  out, because it is the name of the TV.
 - Integration-level actions live in the `services/` package: one handler
   class per action, registered from `async_setup` in `__init__.py` and
-  targeting a config entry through a `config_entry_id` field. Their strings
-  live under `services.<action>` in the translation files, and the errors
-  they raise under `exceptions.<key>`.
+  targeting a config entry through a `config_entry_id` field.
 
 ## Translations
 
 - Two locales: `en.json` and `pt-BR.json`. `tests/test_translations.py`
-  parametrizes over every locale and fails if their nested key sets diverge.
+  parametrizes over every locale and fails if their nested key sets or their
+  placeholders diverge.
 - Options strings live under `options.step.init.data`; flow strings under
   `config.step.<step_id>`; entity names under `entity.<platform>.<key>.name`;
   action strings under `services.<action>`; select options of the actions
-  under `selector.<translation_key>.options`; translated errors under
-  `exceptions.<key>.message`.
+  under `selector.<translation_key>.options`; errors shown to the user under
+  `exceptions.<key>.message`. Every form field has a `data_description`.
 
 ## HACS publishing requirements
 
@@ -286,7 +287,7 @@ the [Home Assistant Marketplace](https://contributors.home-assistant.io/marketpl
   so the choice is recorded here: `device`, because one config entry is one
   physical TV.
 - `hacs.json` at the repo root pins the minimum HA core via the
-  `homeassistant` key. This is the third HA pin (see `CLAUDE.md`).
+  `homeassistant` key, always the latest release (see `CLAUDE.md`).
 - `hacs.json` takes an optional `country` key — one ISO 3166-1 alpha-2 code or
   a list of them (`"country": ["BR"]`). A HACS user who sets a country in the
   HACS options stops seeing repositories tagged for other countries, while
@@ -326,8 +327,7 @@ Assistant Marketplace exclusion markers, then the lead paragraph.
   card repository.
 - The button is a paragraph of its own, separated from the badge row by a
   blank line.
-- The `hacs_repository` redirect opens HACS before Home Assistant 2026.11 and
-  the Marketplace from 2026.11 on, so the button reaches both.
+- The `hacs_repository` redirect opens the Marketplace.
 - No `---` separator after the header: the Marketplace hides the badges, so
   the line would open the page there.
 - Sections that only make sense on GitHub (Installation, Contributing,
@@ -394,9 +394,9 @@ and `CHANGELOG.md`:
 
 - Ruff configuration lives in `pyproject.toml` (`[tool.ruff]`) with `select = ["ALL"]`.
 - Mypy configuration lives in `pyproject.toml` (`[tool.mypy]`). Run both with
-  `uv run ruff check .` and `uv run mypy custom_components/samsung_frame`.
+  `uv run ruff check .` and `uv run mypy`.
 - After every change run `uv run ruff format --check .`, `uv run ruff check .`,
-  `uv run mypy custom_components/samsung_frame` and `uv run pytest`.
+  `uv run mypy` and `uv run pytest`.
   Both gates mirror CI. `scripts/lint` is a thin wrapper that only chains
   these four commands — running it or running the commands directly is
   equivalent; the wrapper exists so CI, docs and local habits share one

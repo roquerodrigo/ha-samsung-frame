@@ -9,11 +9,12 @@ with:
 
 - the Home Assistant version, the integration version and the TV model;
 - what you did, what you expected and what happened;
-- the diagnostics downloaded from the integration's menu (the pairing token
-  and the MAC address are redacted) and the relevant log lines.
+- the diagnostics downloaded from the integration's menu (the pairing token,
+  the address, the name and the identifiers of the TV are redacted) and the
+  relevant log lines.
 
-Debug logs of the `samsungtvws` library contain the pairing token. Remove it
-before you attach a log.
+Logs of the `samsungtvws` library contain the pairing token, at the debug level
+and, for a new token, also at the info level. Remove it before you attach a log.
 
 ## Development setup
 
@@ -35,13 +36,23 @@ Run these before opening a pull request. CI runs the same ones, and
 ```bash
 uv run ruff format .                           # format
 uv run ruff check . --fix                      # lint
-uv run mypy custom_components/samsung_frame    # type-check
+uv run mypy                                    # type-check
 uv run pytest                                  # tests, coverage must stay at 90 % or more
 ```
 
 `scripts/lint` runs the same checks without changing any file.
 
 Read [CODE_STYLE.md](CODE_STYLE.md) before adding or restructuring code.
+
+## Updating Home Assistant
+
+The integration always runs on the latest stable Home Assistant. The version is
+written three times, and `tests/test_versions.py` keeps the three equal:
+`homeassistant` and `pytest-homeassistant` in `pyproject.toml`, and
+`homeassistant` in `hacs.json`. Dependabot proposes the first two in one pull
+request; push the new minimum in `hacs.json` to its branch. When
+`tests/test_manifest.py` fails too, Home Assistant moved to another version of
+`samsungtvws`: write it in `pyproject.toml` and `manifest.json`.
 
 ## Pull requests
 

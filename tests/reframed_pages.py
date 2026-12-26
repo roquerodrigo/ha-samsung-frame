@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 CDN = "https://cdn.reframed.gallery/cdn-cgi/image/width=700,quality=80,format=auto"
 
 

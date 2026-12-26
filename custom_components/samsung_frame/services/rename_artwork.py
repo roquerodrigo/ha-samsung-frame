@@ -1,13 +1,13 @@
 """Handler for the ``samsung_frame.rename_artwork`` action."""
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING
 
 import probatio
 from homeassistant.helpers import config_validation as cv
 
+from .artwork_name import validated_artwork_name
 from .const import ATTR_CONFIG_ENTRY_ID, ATTR_CONTENT_ID, ATTR_NAME
+from .content_id import validated_content_id
 from .loaded_entry import loaded_entry_data
 
 if TYPE_CHECKING:
@@ -32,8 +32,8 @@ class SamsungFrameRenameArtworkService:
     async def async_handle(self, call: ServiceCall) -> None:
         """Store the name, or forget it when the new name is blank."""
         data = loaded_entry_data(self._hass, call.data[ATTR_CONFIG_ENTRY_ID])
-        content_id: str = call.data[ATTR_CONTENT_ID]
-        name: str = call.data[ATTR_NAME].strip()
+        content_id = validated_content_id(call.data[ATTR_CONTENT_ID])
+        name = validated_artwork_name(call.data[ATTR_NAME])
         if name:
             await data.artwork_names.async_set(content_id, name)
         else:

@@ -1,51 +1,41 @@
 """Diagnostics support for samsung_frame."""
 
-from __future__ import annotations
-
-from typing import TYPE_CHECKING, cast
+from dataclasses import asdict
+from typing import TYPE_CHECKING
 
 from homeassistant.components.diagnostics import async_redact_data
+from homeassistant.config_entries import ConfigEntryState
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
-
     from homeassistant.core import HomeAssistant
 
-    from .data import (
-        SamsungFrameConfigEntry,
-        SamsungFrameDiagnosticsEntry,
-        SamsungFrameDiagnosticsPayload,
-    )
+    from .models import SamsungFrameConfigEntry, SamsungFrameDiagnosticsPayload
 
-TO_REDACT: frozenset[str] = frozenset({"token", "mac"})
+TO_REDACT: frozenset[str] = frozenset({"device_id", "host", "mac", "name", "token"})
 
 
 async def async_get_config_entry_diagnostics(
-    hass: HomeAssistant,  # noqa: ARG001
+    hass: HomeAssistant,  # noqa: ARG001 -- part of the signature Home Assistant calls
     entry: SamsungFrameConfigEntry,
 ) -> SamsungFrameDiagnosticsPayload:
-    """Return diagnostics for a config entry."""
-    redacted_data = cast(
-        "Mapping[str, str | None]",
-        async_redact_data(dict(entry.data), set(TO_REDACT)),
-    )
-    redacted_options = cast(
-        "Mapping[str, str | int]",
-        async_redact_data(dict(entry.options), set(TO_REDACT)),
-    )
-    redacted_device = cast(
-        "Mapping[str, str | bool | None]",
-        async_redact_data(dict(entry.runtime_data.device_info), set(TO_REDACT)),
-    )
-    diagnostics_entry: SamsungFrameDiagnosticsEntry = {
-        "title": entry.title,
-        "version": entry.version,
-        "domain": entry.domain,
-        "data": redacted_data,
-        "options": redacted_options,
-    }
+    """
+    Return diagnostics without the entry title, which is the name of the TV.
+
+    They are also asked for when the TV is off, and the runtime data only exists
+    on a loaded entry.
+    """
+    device = None
+    art_state = None
+    if entry.state is ConfigEntryState.LOADED:
+        device = async_redact_data(asdict(entry.runtime_data.device_info), TO_REDACT)
+        art_state = asdict(entry.runtime_data.coordinator.data)
     return {
-        "entry": diagnostics_entry,
-        "device": redacted_device,
-        "coordinator_data": entry.runtime_data.coordinator.data,
+        "entry": {
+            "version": entry.version,
+            "domain": entry.domain,
+            "data": async_redact_data(entry.data, TO_REDACT),
+            "options": async_redact_data(entry.options, TO_REDACT),
+        },
+        "device": device,
+        "coordinator_data": art_state,
     }
