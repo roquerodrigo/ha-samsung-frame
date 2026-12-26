@@ -409,3 +409,9 @@ async def test_error_message_does_not_leak_token(hass, art):
     with pytest.raises(SamsungFrameApiClientCommunicationError) as error:
         await _client(hass).async_get_art_state()
     assert "12345678" not in str(error.value)
+
+
+async def test_leaving_an_unknown_art_mode_is_sent(hass, art):
+    art.get_artmode.return_value = {"event": "artmode_status"}
+    await _client(hass).async_set_art_mode(enabled=False)
+    art.set_artmode.assert_called_once_with(False)  # noqa: FBT003 -- signature of the library

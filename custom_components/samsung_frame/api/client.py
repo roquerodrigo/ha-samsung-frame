@@ -174,7 +174,7 @@ class SamsungFrameApiClient:
     def _get_device_info(self) -> SamsungFrameDeviceInfo:
         with translated_errors("read the device information"):
             rest = SamsungTVRest(self._host, WEBSOCKET_PORT, REQUEST_TIMEOUT_SECONDS)
-            return parse_device_info(rest.rest_device_info()["device"])
+            return parse_device_info(rest.rest_device_info())
 
     def _pair(self) -> str | None:
         action = "pair with the TV"
@@ -204,7 +204,7 @@ class SamsungFrameApiClient:
 
     def _set_art_mode(self, enabled: bool) -> None:  # noqa: FBT001 -- positional for the executor
         with self._art_connection("change the art mode") as art:
-            if (art.get_artmode() == "on") != enabled:
+            if art.get_artmode() != ("on" if enabled else "off"):
                 art.set_artmode(enabled)
 
     def _upload_artwork(
