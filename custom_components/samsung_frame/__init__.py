@@ -4,7 +4,7 @@ from datetime import timedelta
 from typing import TYPE_CHECKING, cast
 
 from homeassistant.const import CONF_SCAN_INTERVAL, Platform
-from homeassistant.exceptions import ConfigEntryNotReady
+from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady
 from homeassistant.helpers import config_validation as cv
 
 from .api import (
@@ -80,6 +80,11 @@ async def async_setup_entry(
             translation_domain=DOMAIN,
             translation_key="another_tv",
         )
+    if identity.is_taken(device_info):
+        raise ConfigEntryError(
+            translation_domain=DOMAIN,
+            translation_key="tv_in_another_entry",
+        )
     identity.async_adopt(device_info)
 
     artwork_names = SamsungFrameArtworkNames(hass, entry.entry_id)
@@ -126,7 +131,10 @@ async def async_remove_config_entry_device(
     entry: SamsungFrameConfigEntry,
     device_entry: AnyDeviceEntry,
 ) -> bool:
-    """Allow deleting every device except the TV this entry was set up for."""
-    return (DOMAIN, entry.runtime_data.device_info.device_id) not in (
-        device_entry.identifiers
-    )
+    """
+    Allow deleting every device except the TV this entry was set up for.
+
+    The unique id of the entry follows the identifier of the TV, and unlike the
+    runtime data it exists while the TV is off and the entry is not loaded.
+    """
+    return (DOMAIN, entry.unique_id) not in device_entry.identifiers

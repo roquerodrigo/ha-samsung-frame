@@ -212,6 +212,9 @@
         "another_tv": {
             "message": "Another TV answers at the configured address."
         },
+        "tv_in_another_entry": {
+            "message": "Another entry already controls this TV. Delete one of them."
+        },
         "entry_not_found": {
             "message": "No Samsung The Frame entry with ID {entry_id} exists."
         },
