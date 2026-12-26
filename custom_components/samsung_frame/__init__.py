@@ -10,6 +10,7 @@ from homeassistant.helpers import config_validation as cv
 from .api import SamsungFrameApiClient, SamsungFrameApiClientError
 from .const import DEFAULT_SCAN_INTERVAL_SECONDS, DOMAIN
 from .coordinators import SamsungFrameArtStateCoordinator
+from .credentials import async_token_updater
 from .identity import SamsungFrameDeviceIdentity
 from .models import SamsungFrameData
 from .services import async_register_services
@@ -47,7 +48,13 @@ async def async_setup_entry(
     """Set up Samsung The Frame from a config entry."""
     config = cast("SamsungFrameConfigData", entry.data)
     options = cast("SamsungFrameOptionsData", entry.options)
-    client = SamsungFrameApiClient(hass, host=config["host"], token=config["token"])
+    client = SamsungFrameApiClient(
+        hass,
+        host=config["host"],
+        token=config["token"],
+        on_token_changed=async_token_updater(hass, entry),
+    )
+    entry.async_on_unload(client.async_close)
     try:
         device_info = await client.async_get_device_info()
     except SamsungFrameApiClientError as exception:
