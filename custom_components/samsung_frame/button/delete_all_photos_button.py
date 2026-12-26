@@ -2,10 +2,8 @@
 
 from homeassistant.components.button import ButtonEntity
 from homeassistant.const import EntityCategory
-from homeassistant.exceptions import HomeAssistantError
 
-from ..api import SamsungFrameApiClientError
-from ..const import DOMAIN
+from ..coordinators import async_run_command
 from ..entities import SamsungFrameEntity
 
 
@@ -29,12 +27,10 @@ class SamsungFrameDeleteAllPhotosButton(SamsungFrameEntity, ButtonEntity):
     async def async_press(self) -> None:
         """Delete the photos together with their names."""
         runtime_data = self.coordinator.config_entry.runtime_data
-        try:
-            deleted = await runtime_data.client.async_delete_all_photos()
-        except SamsungFrameApiClientError as exception:
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="delete_all_photos_failed",
-            ) from exception
+        deleted = await async_run_command(
+            self.coordinator,
+            runtime_data.client.async_delete_all_photos(),
+            translation_key="delete_all_photos_failed",
+        )
         await runtime_data.artwork_names.async_remove_many(deleted)
         await self.coordinator.async_request_refresh()

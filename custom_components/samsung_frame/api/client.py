@@ -10,6 +10,7 @@ from samsungtvws import exceptions as samsung_exceptions
 from samsungtvws.rest import SamsungTVRest
 
 from ..const import LOGGER
+from ..models import SamsungFrameUploadedArtwork
 from .deadline import abort, deadline
 from .error_translation import is_channel_timeout, translated_errors
 from .exceptions import (
@@ -98,8 +99,13 @@ class SamsungFrameApiClient:
         matte: str,
         *,
         show: bool,
-    ) -> str:
-        """Upload an image to the art collection and return its content id."""
+    ) -> SamsungFrameUploadedArtwork:
+        """
+        Upload an image to the art collection, optionally showing it.
+
+        Only the upload raises: an artwork that is on the TV is returned even
+        when the TV would not show it.
+        """
         return await self._async_run(self._upload_artwork, image, matte, show)
 
     async def async_select_artwork(self, content_id: str, *, show: bool) -> None:
@@ -212,7 +218,7 @@ class SamsungFrameApiClient:
         image: SamsungFrameArtworkImage,
         matte: str,
         show: bool,  # noqa: FBT001 -- positional for the executor
-    ) -> str:
+    ) -> SamsungFrameUploadedArtwork:
         with self._art_connection(
             "upload the artwork", timeout=UPLOAD_TIMEOUT_SECONDS
         ) as art:
@@ -224,9 +230,18 @@ class SamsungFrameApiClient:
                     file_type=image.file_type,
                 )
             )
-            if show:
+            is_shown = show and self._show_uploaded(art, content_id)
+        return SamsungFrameUploadedArtwork(content_id=content_id, is_shown=is_shown)
+
+    @staticmethod
+    def _show_uploaded(art: SamsungTVArt, content_id: str) -> bool:
+        try:
+            with translated_errors("show the uploaded artwork"):
                 art.select_image(content_id, show=True)
-        return content_id
+        except SamsungFrameApiClientError as exception:
+            LOGGER.debug("%s", exception)
+            return False
+        return True
 
     def _select_artwork(self, content_id: str, show: bool) -> None:  # noqa: FBT001 -- positional for the executor
         with self._art_connection("select the artwork") as art:

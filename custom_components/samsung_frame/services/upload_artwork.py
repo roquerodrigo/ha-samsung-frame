@@ -7,10 +7,10 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import selector
 
-from ..api import SamsungFrameApiClientError
 from ..const import DOMAIN
+from ..coordinators import async_run_command
 from .artwork_image_loader import SamsungFrameArtworkImageLoader
-from .artwork_name import suggested_artwork_name
+from .artwork_name import suggested_artwork_name, validated_artwork_name
 from .const import (
     ATTR_CONFIG_ENTRY_ID,
     ATTR_CONTENT_ID,
@@ -63,53 +63,54 @@ class SamsungFrameUploadArtworkService:
         Upload and name the image, optionally show it, and return its id.
 
         With ``replace``, the artworks that carried the same name are deleted
-        only after the new one is on the TV, so the screen never goes blank.
+        only after the new one is on the TV, so the screen never goes blank. An
+        artwork the TV would not show is named all the same, for the next upload
+        to replace it.
         """
         data = loaded_entry_data(self._hass, call.data[ATTR_CONFIG_ENTRY_ID])
         media_content_id: str = call.data[ATTR_IMAGE]["media_content_id"]
+        name = validated_artwork_name(
+            call.data.get(ATTR_NAME, "")
+        ) or suggested_artwork_name(
+            media_content_id, call.data[ATTR_IMAGE].get("metadata", {}).get("title")
+        )
+        show: bool = call.data[ATTR_SHOW]
         image = await self._image_loader.async_load(media_content_id)
-        try:
-            content_id = await data.client.async_upload_artwork(
+        uploaded = await async_run_command(
+            data.coordinator,
+            data.client.async_upload_artwork(
                 image,
                 _matte_id(call.data[ATTR_MATTE_STYLE], call.data[ATTR_MATTE_COLOR]),
-                show=call.data[ATTR_SHOW],
-            )
-        except SamsungFrameApiClientError as exception:
+                show=show,
+            ),
+            translation_key="upload_failed",
+        )
+        content_id = uploaded.content_id
+        replaced: tuple[str, ...] = ()
+        if name:
+            if call.data[ATTR_REPLACE]:
+                replaced = _other_artworks_named(data, name, content_id)
+            await data.artwork_names.async_set(content_id, name)
+        if show and not uploaded.is_shown:
+            await data.coordinator.async_request_refresh()
             raise HomeAssistantError(
                 translation_domain=DOMAIN,
-                translation_key="upload_failed",
-            ) from exception
-        name = call.data.get(ATTR_NAME) or suggested_artwork_name(
-            media_content_id,
-            call.data[ATTR_IMAGE].get("metadata", {}).get("title"),
-        )
-        if name:
-            replaced = (
-                _other_artworks_named(data, name, content_id)
-                if call.data[ATTR_REPLACE]
-                else ()
+                translation_key="show_failed",
+                translation_placeholders={"content_id": content_id},
             )
-            await data.artwork_names.async_set(content_id, name)
-            if replaced:
-                await self._async_delete_replaced(data, replaced, name)
+        if replaced and name:
+            deleting = data.client.async_delete_photos(frozenset(replaced))
+            await async_run_command(
+                data.coordinator,
+                deleting,
+                translation_key="replace_failed",
+                translation_placeholders={"name": name},
+            )
+            await data.artwork_names.async_remove_many(replaced)
         await data.coordinator.async_request_refresh()
         if not call.return_response:
             return None
         return {ATTR_CONTENT_ID: content_id, ATTR_NAME: name}
-
-    async def _async_delete_replaced(
-        self, data: SamsungFrameData, replaced: tuple[str, ...], name: str
-    ) -> None:
-        try:
-            await data.client.async_delete_photos(frozenset(replaced))
-        except SamsungFrameApiClientError as exception:
-            await data.coordinator.async_request_refresh()
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="replace_failed",
-                translation_placeholders={"name": name},
-            ) from exception
-        await data.artwork_names.async_remove_many(replaced)
 
 
 def _other_artworks_named(
