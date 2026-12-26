@@ -47,10 +47,6 @@ TV on your local network, so nothing goes through the SmartThings cloud.
 2. Select **Install**.
 3. Restart Home Assistant.
 
-The Marketplace comes with Home Assistant 2026.11 and later. On older
-versions, add this repository to HACS as a custom repository of type
-**Integration** and install it from there.
-
 ### Manual
 
 1. Download `samsung_frame.zip` from the
@@ -147,9 +143,9 @@ response_variable: uploaded
 ```
 
 The response holds the content ID and the name of the new artwork
-(`uploaded.content_id` and `uploaded.name`). Home Assistant sends the picture
-as it is, without resizing or cropping, so pictures in the 16:9 format of the
-screen look best.
+(`uploaded.content_id` and `uploaded.name`). A picture can have up to 50 MB.
+Home Assistant sends it as it is, without resizing or cropping, so pictures in
+the 16:9 format of the screen look best.
 
 Uploading a picture under a name that is already in use replaces the previous
 artwork, so a picture refreshed over and over, such as a dashboard rendered
@@ -164,7 +160,7 @@ action: samsung_frame.upload_artwork
 data:
   config_entry_id: 01J0000000000000000000000
   image:
-    media_content_id: http://192.168.1.10:10000/dashboard.png
+    media_content_id: http://192.0.2.10/dashboard.png
     media_content_type: image/png
   name: Dashboard
 ```
@@ -270,12 +266,20 @@ Open the notice, select **Submit** and accept the request on the TV.
 **An upload fails with "Only JPEG and PNG images can be uploaded".** The TV
 integration uploads only these two formats. Convert the picture first.
 
+**An upload says that the TV could not show the artwork.** The picture is on the
+TV with the content ID in the message. Select it once the TV is on, or upload it
+again with the same name, which replaces it.
+
+**Setup says that another entry controls the TV.** The TV was added twice, which
+can happen when a firmware update changes its identifier. Delete one of the
+entries.
+
 **Something else is wrong.** Download the diagnostics from the integration's
 menu and attach them to an
 [issue](https://github.com/roquerodrigo/ha-samsung-frame/issues). The pairing
-token and the MAC address are removed from the file. Debug logging also turns
-on the logs of the library that talks to the TV, which contain the pairing
-token. Remove it from the log before you share it.
+token, the address, the name and the identifiers of the TV are removed from the
+file. Debug logging also turns on the logs of the library that talks to the TV,
+which contain the pairing token. Remove it from the log before you share it.
 
 ## Known limitations
 
