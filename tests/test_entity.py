@@ -19,7 +19,7 @@ async def test_device_registered_with_tv_identity(hass, setup_integration):
 
 
 async def test_device_without_mac_has_no_connections(
-    hass, mock_api_client, device_info, config_entry, enable_custom_integrations
+    hass, mock_api_client, device_info, config_entry
 ):
     device_info["mac"] = None
     config_entry.add_to_hass(hass)

@@ -52,15 +52,13 @@ async def _submit_host(hass, host=HOST):
     )
 
 
-async def test_step_user_shows_form(hass, enable_custom_integrations):
+async def test_step_user_shows_form(hass):
     result = await _start_user_flow(hass)
     assert result["type"] == FlowResultType.FORM
     assert result["step_id"] == "user"
 
 
-async def test_valid_host_moves_to_pairing(
-    hass, enable_custom_integrations, flow_client
-):
+async def test_valid_host_moves_to_pairing(hass, flow_client):
     result = await _submit_host(hass, host=f"  {HOST} ")
     assert result["type"] == FlowResultType.FORM
     assert result["step_id"] == "pair"
@@ -68,7 +66,7 @@ async def test_valid_host_moves_to_pairing(
     assert flow_client.client_class.call_args.kwargs == {"host": HOST, "token": None}
 
 
-async def test_pairing_creates_entry(hass, enable_custom_integrations, flow_client):
+async def test_pairing_creates_entry(hass, flow_client):
     result = await _submit_host(hass)
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], user_input={}
@@ -87,9 +85,7 @@ async def test_pairing_creates_entry(hass, enable_custom_integrations, flow_clie
         (SamsungFrameApiClientError("odd"), "unknown"),
     ],
 )
-async def test_pairing_errors_keep_the_form(
-    hass, enable_custom_integrations, flow_client, side_effect, error
-):
+async def test_pairing_errors_keep_the_form(hass, flow_client, side_effect, error):
     flow_client.async_pair.side_effect = side_effect
     result = await _submit_host(hass)
     result = await hass.config_entries.flow.async_configure(
@@ -100,7 +96,7 @@ async def test_pairing_errors_keep_the_form(
     assert result["errors"] == {"base": error}
 
 
-async def test_pairing_can_be_retried(hass, enable_custom_integrations, flow_client):
+async def test_pairing_can_be_retried(hass, flow_client):
     flow_client.async_pair.side_effect = [
         SamsungFrameApiClientCommunicationError("timeout"),
         TOKEN,
@@ -122,9 +118,7 @@ async def test_pairing_can_be_retried(hass, enable_custom_integrations, flow_cli
         (SamsungFrameApiClientError("odd"), "unknown"),
     ],
 )
-async def test_host_errors_keep_the_form(
-    hass, enable_custom_integrations, flow_client, side_effect, error
-):
+async def test_host_errors_keep_the_form(hass, flow_client, side_effect, error):
     flow_client.async_get_device_info.side_effect = side_effect
     result = await _submit_host(hass)
     assert result["type"] == FlowResultType.FORM
@@ -132,9 +126,7 @@ async def test_host_errors_keep_the_form(
     assert result["errors"] == {"base": error}
 
 
-async def test_tv_without_art_mode_is_rejected(
-    hass, enable_custom_integrations, flow_client
-):
+async def test_tv_without_art_mode_is_rejected(hass, flow_client):
     flow_client.async_get_device_info.return_value = {
         **DEVICE_INFO,
         "frame_tv_support": False,
@@ -144,9 +136,7 @@ async def test_tv_without_art_mode_is_rejected(
     assert result["errors"] == {"base": "not_supported"}
 
 
-async def test_configured_tv_aborts_and_updates_host(
-    hass, enable_custom_integrations, flow_client, config_entry
-):
+async def test_configured_tv_aborts_and_updates_host(hass, flow_client, config_entry):
     config_entry.add_to_hass(hass)
     result = await _submit_host(hass, host=NEW_HOST)
     assert result["type"] == FlowResultType.ABORT
@@ -154,9 +144,7 @@ async def test_configured_tv_aborts_and_updates_host(
     assert config_entry.data["host"] == NEW_HOST
 
 
-async def test_reauth_shows_confirm_form(
-    hass, enable_custom_integrations, config_entry
-):
+async def test_reauth_shows_confirm_form(hass, config_entry):
     config_entry.add_to_hass(hass)
     result = await config_entry.start_reauth_flow(hass)
     assert result["type"] == FlowResultType.FORM
@@ -164,9 +152,7 @@ async def test_reauth_shows_confirm_form(
     assert result["description_placeholders"] == {"name": "Living Room TV"}
 
 
-async def test_reauth_stores_the_new_token(
-    hass, enable_custom_integrations, flow_client, config_entry
-):
+async def test_reauth_stores_the_new_token(hass, flow_client, config_entry):
     config_entry.add_to_hass(hass)
     flow_client.async_pair.return_value = "new-token"
     result = await config_entry.start_reauth_flow(hass)
@@ -178,9 +164,7 @@ async def test_reauth_stores_the_new_token(
     assert config_entry.data == {"host": HOST, "token": "new-token"}
 
 
-async def test_reauth_refused_shows_error(
-    hass, enable_custom_integrations, flow_client, config_entry
-):
+async def test_reauth_refused_shows_error(hass, flow_client, config_entry):
     config_entry.add_to_hass(hass)
     flow_client.async_pair.side_effect = SamsungFrameApiClientAuthenticationError(
         "refused"
@@ -194,7 +178,7 @@ async def test_reauth_refused_shows_error(
     assert config_entry.data["token"] == TOKEN
 
 
-async def test_reconfigure_shows_form(hass, enable_custom_integrations, config_entry):
+async def test_reconfigure_shows_form(hass, config_entry):
     config_entry.add_to_hass(hass)
     result = await config_entry.start_reconfigure_flow(hass)
     assert result["type"] == FlowResultType.FORM
@@ -202,7 +186,7 @@ async def test_reconfigure_shows_form(hass, enable_custom_integrations, config_e
 
 
 async def test_reconfigure_updates_host_and_keeps_token(
-    hass, enable_custom_integrations, flow_client, config_entry
+    hass, flow_client, config_entry
 ):
     config_entry.add_to_hass(hass)
     result = await config_entry.start_reconfigure_flow(hass)
@@ -214,9 +198,7 @@ async def test_reconfigure_updates_host_and_keeps_token(
     assert config_entry.data == {"host": NEW_HOST, "token": TOKEN}
 
 
-async def test_reconfigure_to_another_tv_aborts(
-    hass, enable_custom_integrations, flow_client, config_entry
-):
+async def test_reconfigure_to_another_tv_aborts(hass, flow_client, config_entry):
     config_entry.add_to_hass(hass)
     flow_client.async_get_device_info.return_value = {
         **DEVICE_INFO,
@@ -232,7 +214,7 @@ async def test_reconfigure_to_another_tv_aborts(
 
 
 async def test_reconfigure_follows_a_tv_that_changed_its_id(
-    hass, enable_custom_integrations, flow_client, config_entry
+    hass, flow_client, config_entry
 ):
     config_entry.add_to_hass(hass)
     dr.async_get(hass).async_get_or_create(
@@ -253,9 +235,7 @@ async def test_reconfigure_follows_a_tv_that_changed_its_id(
     assert config_entry.data["host"] == NEW_HOST
 
 
-async def test_reconfigure_unreachable_shows_error(
-    hass, enable_custom_integrations, flow_client, config_entry
-):
+async def test_reconfigure_unreachable_shows_error(hass, flow_client, config_entry):
     config_entry.add_to_hass(hass)
     flow_client.async_get_device_info.side_effect = (
         SamsungFrameApiClientCommunicationError("down")
