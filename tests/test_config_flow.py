@@ -252,3 +252,53 @@ async def test_the_flow_closes_every_client_it_opens(hass, flow_client, failure)
     assert flow_client.async_close.await_count == 1
     await hass.config_entries.flow.async_configure(result["flow_id"], user_input={})
     assert flow_client.async_close.await_count == 2
+
+
+async def test_reauth_never_pairs_with_another_tv(hass, flow_client, config_entry):
+    config_entry.add_to_hass(hass)
+    flow_client.async_get_device_info.return_value = replace(
+        DEVICE_INFO, device_id="another-tv"
+    )
+    result = await config_entry.start_reauth_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], user_input={}
+    )
+    assert result["type"] == FlowResultType.ABORT
+    assert result["reason"] == "unique_id_mismatch"
+    flow_client.async_pair.assert_not_awaited()
+    assert config_entry.data["token"] == TOKEN
+
+
+async def test_reauth_of_a_tv_that_is_off_keeps_the_form(
+    hass, flow_client, config_entry
+):
+    config_entry.add_to_hass(hass)
+    flow_client.async_get_device_info.side_effect = (
+        SamsungFrameApiClientCommunicationError("down")
+    )
+    result = await config_entry.start_reauth_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], user_input={}
+    )
+    assert result["type"] == FlowResultType.FORM
+    assert result["errors"] == {"base": "cannot_connect"}
+    assert config_entry.data["token"] == TOKEN
+
+
+@pytest.mark.parametrize(
+    "submission",
+    [("start_reauth_flow", {}), ("start_reconfigure_flow", {"host": NEW_HOST})],
+)
+async def test_a_loaded_entry_is_set_up_once_more(
+    hass, flow_client, config_entry, skip_setup, submission
+):
+    start, user_input = submission
+    config_entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(config_entry.entry_id)
+    with patch("custom_components.samsung_frame.async_unload_entry", return_value=True):
+        flow = await getattr(config_entry, start)(hass)
+        await hass.config_entries.flow.async_configure(
+            flow["flow_id"], user_input=user_input
+        )
+        await hass.async_block_till_done()
+    assert skip_setup.await_count == 2
