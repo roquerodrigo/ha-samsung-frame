@@ -26,6 +26,7 @@ def flow_client():
         instance = client_class.return_value
         instance.async_get_device_info = AsyncMock(return_value=DEVICE_INFO)
         instance.async_pair = AsyncMock(return_value=TOKEN)
+        instance.async_close = AsyncMock(return_value=None)
         instance.client_class = client_class
         yield instance
 
@@ -242,3 +243,12 @@ async def test_reconfigure_unreachable_shows_error(hass, flow_client, config_ent
     )
     assert result["type"] == FlowResultType.FORM
     assert result["errors"] == {"base": "cannot_connect"}
+
+
+@pytest.mark.parametrize("failure", [None, SamsungFrameApiClientError("odd")])
+async def test_the_flow_closes_every_client_it_opens(hass, flow_client, failure):
+    flow_client.async_pair.side_effect = failure
+    result = await _submit_host(hass)
+    assert flow_client.async_close.await_count == 1
+    await hass.config_entries.flow.async_configure(result["flow_id"], user_input={})
+    assert flow_client.async_close.await_count == 2

@@ -1,6 +1,8 @@
 from dataclasses import replace
 from datetime import timedelta
+from unittest.mock import ANY
 
+import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_SCAN_INTERVAL
 from homeassistant.helpers import device_registry as dr
@@ -25,7 +27,7 @@ async def test_setup_entry_builds_the_client_from_the_entry(hass, setup_integrat
     from custom_components import samsung_frame
 
     samsung_frame.SamsungFrameApiClient.assert_called_once_with(
-        hass, host=HOST, token=TOKEN
+        hass, host=HOST, token=TOKEN, on_token_changed=ANY
     )
 
 
@@ -141,3 +143,23 @@ async def test_remove_device_allows_a_stale_device(hass, setup_integration):
         identifiers={(DOMAIN, "device-that-went-away")},
     )
     assert await async_remove_config_entry_device(hass, setup_integration, stale)
+
+
+async def test_unload_closes_the_client(hass, setup_integration, mock_api_client):
+    mock_api_client.async_close.assert_not_awaited()
+    await hass.config_entries.async_unload(setup_integration.entry_id)
+    mock_api_client.async_close.assert_awaited_once()
+
+
+@pytest.mark.parametrize(
+    "request_name", ["async_get_device_info", "async_get_art_state"]
+)
+async def test_a_failed_setup_closes_the_client(
+    hass, mock_api_client, config_entry, request_name
+):
+    getattr(
+        mock_api_client, request_name
+    ).side_effect = SamsungFrameApiClientCommunicationError("down")
+    config_entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(config_entry.entry_id)
+    mock_api_client.async_close.assert_awaited_once()

@@ -171,6 +171,8 @@ class SamsungFrameFlowHandler(ConfigFlow, domain=DOMAIN):
         except SamsungFrameApiClientError:
             LOGGER.exception("Failed to read the device information")
             return None, {"base": "unknown"}
+        finally:
+            await client.async_close()
         if not device_info.frame_tv_support:
             return None, {"base": "not_supported"}
         return device_info, {}
@@ -189,3 +191,5 @@ class SamsungFrameFlowHandler(ConfigFlow, domain=DOMAIN):
         except SamsungFrameApiClientError:
             LOGGER.exception("Failed to pair with the TV")
             return None, {"base": "unknown"}
+        finally:
+            await client.async_close()

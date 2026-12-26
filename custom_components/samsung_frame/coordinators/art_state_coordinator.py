@@ -46,23 +46,8 @@ class SamsungFrameArtStateCoordinator(DataUpdateCoordinator["SamsungFrameArtStat
     async def _async_update_data(self) -> SamsungFrameArtState:
         """Fetch the art mode state from the TV."""
         try:
-            art_state = await self._client.async_get_art_state()
+            return await self._client.async_get_art_state()
         except SamsungFrameApiClientAuthenticationError as exception:
             raise ConfigEntryAuthFailed(exception) from exception
         except SamsungFrameApiClientError as exception:
             raise UpdateFailed(exception) from exception
-        self._async_forget_revoked_token(self._client.token)
-        return art_state
-
-    def _async_forget_revoked_token(self, token: str | None) -> None:
-        """
-        Stop storing a token the TV revoked.
-
-        Presenting a revoked token makes the TV revoke the one the core Samsung
-        TV integration holds as well, so both would need approval on every start.
-        """
-        if self.config_entry.data["token"] == token:
-            return
-        self.hass.config_entries.async_update_entry(
-            self.config_entry, data={**self.config_entry.data, "token": token}
-        )

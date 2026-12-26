@@ -1,4 +1,4 @@
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pytest
 import requests
@@ -80,8 +80,10 @@ def rest():
         yield instance
 
 
-def _client(hass, token=TOKEN) -> SamsungFrameApiClient:
-    return SamsungFrameApiClient(hass, host=HOST, token=token)
+def _client(hass, token=TOKEN, on_token_changed=None) -> SamsungFrameApiClient:
+    return SamsungFrameApiClient(
+        hass, host=HOST, token=token, on_token_changed=on_token_changed
+    )
 
 
 async def test_get_device_info_maps_rest_payload(hass, rest):
@@ -218,7 +220,8 @@ async def test_revoked_token_falls_back_to_a_tokenless_connection(hass, art):
         None,
         None,
     ]
-    client = _client(hass)
+    changes = Mock()
+    client = _client(hass, on_token_changed=changes)
     assert await client.async_get_art_state() == SamsungFrameArtState(
         art_mode=True, current_artwork_id="MY_F0004"
     )
@@ -228,7 +231,40 @@ async def test_revoked_token_falls_back_to_a_tokenless_connection(hass, art):
         None,
         None,
     ]
-    assert client.token is None
+    changes.assert_called_once_with(None)
+
+
+async def test_a_token_the_tv_renews_is_presented_from_then_on(hass, art):
+    changes = Mock()
+    client = _client(hass, on_token_changed=changes)
+    art.token = "renewed-token"
+    await client.async_get_art_state()
+    await client.async_get_art_state()
+    assert [call.kwargs["token"] for call in art.art_class.call_args_list] == [
+        TOKEN,
+        "renewed-token",
+    ]
+    changes.assert_called_once_with("renewed-token")
+
+
+async def test_a_client_without_a_token_takes_none_from_the_tv(hass, art):
+    """A token taken here would soon be revoked, and presented once revoked."""
+    changes = Mock()
+    art.token = "renewed-token"
+    await _client(hass, token=None, on_token_changed=changes).async_get_art_state()
+    changes.assert_not_called()
+
+
+async def test_a_revoked_token_is_reported_when_the_operation_fails(hass, art):
+    art.open.side_effect = [
+        samsung_exceptions.ConnectionFailure({"event": "ms.channel.timeOut"}),
+        None,
+    ]
+    art.get_artmode.side_effect = samsung_exceptions.ResponseError("error -1")
+    changes = Mock()
+    with pytest.raises(SamsungFrameApiClientError):
+        await _client(hass, on_token_changed=changes).async_get_art_state()
+    changes.assert_called_once_with(None)
 
 
 async def test_missing_token_is_not_retried(hass, art):

@@ -12,6 +12,12 @@ if TYPE_CHECKING:
     from samsungtvws.connection import SamsungTVWSConnection
 
 
+def abort(channel: SamsungTVWSConnection) -> None:
+    """Make whoever is waiting for the channel fail right away."""
+    if channel.connection is not None:
+        channel.connection.abort()
+
+
 @contextmanager
 def deadline(
     channel: SamsungTVWSConnection, seconds: float, action: str
@@ -24,12 +30,11 @@ def deadline(
     """
     expired = threading.Event()
 
-    def abort() -> None:
+    def expire() -> None:
         expired.set()
-        if channel.connection is not None:
-            channel.connection.abort()
+        abort(channel)
 
-    timer = threading.Timer(seconds, abort)
+    timer = threading.Timer(seconds, expire)
     timer.daemon = True
     timer.start()
     try:
