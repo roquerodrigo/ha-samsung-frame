@@ -1,7 +1,5 @@
 """Extract the text links of a Reframed Gallery page."""
 
-from __future__ import annotations
-
 from html.parser import HTMLParser
 
 

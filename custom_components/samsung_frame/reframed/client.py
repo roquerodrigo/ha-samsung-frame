@@ -1,7 +1,5 @@
 """Client for the public pages of Reframed Gallery."""
 
-from __future__ import annotations
-
 import asyncio
 import re
 import time
@@ -9,22 +7,23 @@ from typing import TYPE_CHECKING
 
 import aiohttp
 
-from ..const import (
-    LOGGER,
-    REFRAMED_BASE_URL,
-    REFRAMED_PAGE_CACHE_SECONDS,
-    REFRAMED_REQUEST_TIMEOUT_SECONDS,
-    REFRAMED_USER_AGENT,
-)
-from ..data import ReframedArtwork, ReframedArtworkPage, ReframedFolder
-from ..exceptions import ReframedGalleryError
+from ..const import LOGGER
+from ..models import ReframedArtwork, ReframedArtworkPage, ReframedFolder
+from .exceptions import ReframedGalleryError
 from .link_parser import ReframedLinkParser
 from .page_parser import ReframedPageParser
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
-    from ..data import ReframedTile
+    from .tile import ReframedTile
+
+BASE_URL = "https://www.reframed.gallery"
+USER_AGENT = (
+    "HomeAssistant-SamsungFrame (+https://github.com/roquerodrigo/ha-samsung-frame)"
+)
+REQUEST_TIMEOUT_SECONDS = 15
+PAGE_CACHE_SECONDS = 3600
 
 _ARTWORK_PATH = re.compile(r"^/(?!collections/|artists/)[a-z0-9-]+/[a-z0-9-]+$")
 _ARTIST_PATH = re.compile(r"^/([a-z0-9-]+)$")
@@ -113,7 +112,7 @@ class ReframedGalleryClient:
         async with self._lock:
             cached = self._pages.get(path)
             if cached is not None and time.monotonic() - cached[0] < (
-                REFRAMED_PAGE_CACHE_SECONDS
+                PAGE_CACHE_SECONDS
             ):
                 return cached[1]
             html = await self._async_download(path)
@@ -124,10 +123,10 @@ class ReframedGalleryClient:
         LOGGER.debug("Fetching Reframed Gallery page %s", path)
         try:
             async with (
-                asyncio.timeout(REFRAMED_REQUEST_TIMEOUT_SECONDS),
+                asyncio.timeout(REQUEST_TIMEOUT_SECONDS),
                 self._session.get(
-                    f"{REFRAMED_BASE_URL}{path}",
-                    headers={"User-Agent": REFRAMED_USER_AGENT},
+                    f"{BASE_URL}{path}",
+                    headers={"User-Agent": USER_AGENT},
                 ) as response,
             ):
                 response.raise_for_status()

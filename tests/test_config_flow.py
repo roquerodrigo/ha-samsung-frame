@@ -1,5 +1,4 @@
-from __future__ import annotations
-
+from dataclasses import replace
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -7,12 +6,12 @@ from homeassistant import config_entries
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import device_registry as dr
 
-from custom_components.samsung_frame.const import DOMAIN
-from custom_components.samsung_frame.exceptions import (
+from custom_components.samsung_frame.api import (
     SamsungFrameApiClientAuthenticationError,
     SamsungFrameApiClientCommunicationError,
     SamsungFrameApiClientError,
 )
+from custom_components.samsung_frame.const import DOMAIN
 
 from .conftest import DEVICE_ID, DEVICE_INFO, HOST, TOKEN
 
@@ -25,7 +24,7 @@ def flow_client():
         "custom_components.samsung_frame.config_flow.SamsungFrameApiClient"
     ) as client_class:
         instance = client_class.return_value
-        instance.async_get_device_info = AsyncMock(return_value=dict(DEVICE_INFO))
+        instance.async_get_device_info = AsyncMock(return_value=DEVICE_INFO)
         instance.async_pair = AsyncMock(return_value=TOKEN)
         instance.client_class = client_class
         yield instance
@@ -127,10 +126,9 @@ async def test_host_errors_keep_the_form(hass, flow_client, side_effect, error):
 
 
 async def test_tv_without_art_mode_is_rejected(hass, flow_client):
-    flow_client.async_get_device_info.return_value = {
-        **DEVICE_INFO,
-        "frame_tv_support": False,
-    }
+    flow_client.async_get_device_info.return_value = replace(
+        DEVICE_INFO, frame_tv_support=False
+    )
     result = await _submit_host(hass)
     assert result["type"] == FlowResultType.FORM
     assert result["errors"] == {"base": "not_supported"}
@@ -200,10 +198,9 @@ async def test_reconfigure_updates_host_and_keeps_token(
 
 async def test_reconfigure_to_another_tv_aborts(hass, flow_client, config_entry):
     config_entry.add_to_hass(hass)
-    flow_client.async_get_device_info.return_value = {
-        **DEVICE_INFO,
-        "device_id": "another-tv",
-    }
+    flow_client.async_get_device_info.return_value = replace(
+        DEVICE_INFO, device_id="another-tv"
+    )
     result = await config_entry.start_reconfigure_flow(hass)
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], user_input={"host": NEW_HOST}
@@ -220,12 +217,11 @@ async def test_reconfigure_follows_a_tv_that_changed_its_id(
     dr.async_get(hass).async_get_or_create(
         config_entry_id=config_entry.entry_id,
         identifiers={(DOMAIN, DEVICE_ID)},
-        connections={(dr.CONNECTION_NETWORK_MAC, DEVICE_INFO["mac"])},
+        connections={(dr.CONNECTION_NETWORK_MAC, DEVICE_INFO.mac)},
     )
-    flow_client.async_get_device_info.return_value = {
-        **DEVICE_INFO,
-        "device_id": "0880147b-37af-423b-bd8c-7f6388d89d92",
-    }
+    flow_client.async_get_device_info.return_value = replace(
+        DEVICE_INFO, device_id="0880147b-37af-423b-bd8c-7f6388d89d92"
+    )
     result = await config_entry.start_reconfigure_flow(hass)
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], user_input={"host": NEW_HOST}

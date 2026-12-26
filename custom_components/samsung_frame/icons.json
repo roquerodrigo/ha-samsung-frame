@@ -1,21 +1,4 @@
 {
-    "entity": {
-        "button": {
-            "delete_all_photos": {
-                "default": "mdi:image-multiple-outline"
-            }
-        },
-        "sensor": {
-            "current_artwork": {
-                "default": "mdi:image-outline"
-            }
-        },
-        "switch": {
-            "art_mode": {
-                "default": "mdi:image-frame"
-            }
-        }
-    },
     "services": {
         "upload_artwork": {
             "service": "mdi:image-plus"

@@ -1,7 +1,5 @@
 """Suggest a name for an uploaded artwork from the media it came from."""
 
-from __future__ import annotations
-
 import re
 from pathlib import PurePosixPath
 from urllib.parse import unquote, urlsplit

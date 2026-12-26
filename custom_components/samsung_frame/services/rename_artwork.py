@@ -1,7 +1,5 @@
 """Handler for the ``samsung_frame.rename_artwork`` action."""
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING
 
 import probatio

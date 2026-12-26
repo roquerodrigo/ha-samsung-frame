@@ -1,5 +1,4 @@
-from __future__ import annotations
-
+from dataclasses import replace
 from datetime import timedelta
 
 from homeassistant.config_entries import ConfigEntryState
@@ -7,15 +6,15 @@ from homeassistant.const import CONF_SCAN_INTERVAL
 from homeassistant.helpers import device_registry as dr
 
 from custom_components.samsung_frame import async_remove_config_entry_device
+from custom_components.samsung_frame.api import (
+    SamsungFrameApiClientCommunicationError,
+)
 from custom_components.samsung_frame.const import (
     DEFAULT_SCAN_INTERVAL_SECONDS,
     DOMAIN,
 )
-from custom_components.samsung_frame.exceptions import (
-    SamsungFrameApiClientCommunicationError,
-)
 
-from .conftest import DEVICE_ID, HOST, TOKEN
+from .conftest import DEVICE_ID, DEVICE_INFO, HOST, TOKEN
 
 
 async def test_setup_entry_loads_successfully(hass, setup_integration):
@@ -64,13 +63,12 @@ async def test_setup_entry_retries_when_first_refresh_fails(
 
 
 async def test_setup_entry_follows_a_tv_that_changed_its_id(
-    hass, setup_integration, mock_api_client, device_info
+    hass, setup_integration, mock_api_client
 ):
     await hass.config_entries.async_unload(setup_integration.entry_id)
-    mock_api_client.async_get_device_info.return_value = {
-        **device_info,
-        "device_id": "0880147b-37af-423b-bd8c-7f6388d89d92",
-    }
+    mock_api_client.async_get_device_info.return_value = replace(
+        DEVICE_INFO, device_id="0880147b-37af-423b-bd8c-7f6388d89d92"
+    )
     await hass.config_entries.async_setup(setup_integration.entry_id)
     await hass.async_block_till_done()
 
@@ -81,14 +79,12 @@ async def test_setup_entry_follows_a_tv_that_changed_its_id(
 
 
 async def test_setup_entry_retries_when_another_tv_answers(
-    hass, setup_integration, mock_api_client, device_info
+    hass, setup_integration, mock_api_client
 ):
     await hass.config_entries.async_unload(setup_integration.entry_id)
-    mock_api_client.async_get_device_info.return_value = {
-        **device_info,
-        "device_id": "another-tv",
-        "mac": "00:11:22:33:44:55",
-    }
+    mock_api_client.async_get_device_info.return_value = replace(
+        DEVICE_INFO, device_id="another-tv", mac="00:11:22:33:44:55"
+    )
     await hass.config_entries.async_setup(setup_integration.entry_id)
     await hass.async_block_till_done()
 
@@ -106,12 +102,11 @@ async def test_unload_entry_succeeds(hass, setup_integration):
     assert setup_integration.state == ConfigEntryState.NOT_LOADED
 
 
-async def test_runtime_data_populated(hass, setup_integration, device_info):
+async def test_runtime_data_populated(hass, setup_integration):
     runtime_data = setup_integration.runtime_data
     assert runtime_data.client is not None
     assert runtime_data.coordinator is not None
-    assert runtime_data.integration is not None
-    assert runtime_data.device_info == device_info
+    assert runtime_data.device_info == DEVICE_INFO
 
 
 async def test_scan_interval_defaults_to_const(hass, setup_integration):

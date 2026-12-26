@@ -1,7 +1,5 @@
 """Names and fixed options of the integration-level actions."""
 
-from __future__ import annotations
-
 SERVICE_UPLOAD_ARTWORK: str = "upload_artwork"
 SERVICE_SELECT_ARTWORK: str = "select_artwork"
 SERVICE_DELETE_ARTWORK: str = "delete_artwork"
