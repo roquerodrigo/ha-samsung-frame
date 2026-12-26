@@ -39,10 +39,10 @@ def deadline(
     timer.start()
     try:
         yield
-    except Exception as exception:
+    except Exception:
         if expired.is_set():
             msg = f"Failed to {action}: the TV did not answer within {seconds} seconds"
-            raise SamsungFrameApiClientCommunicationError(msg) from exception
+            raise SamsungFrameApiClientCommunicationError(msg) from None
         raise
     finally:
         timer.cancel()

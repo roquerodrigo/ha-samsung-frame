@@ -22,8 +22,8 @@ class SamsungFrameArtModeSwitch(SamsungFrameEntity, SwitchEntity):
         return f"{self.device_id}_art_mode"
 
     @property
-    def is_on(self) -> bool:
-        """Return whether the TV is showing art."""
+    def is_on(self) -> bool | None:
+        """Return whether the TV is showing art, ``None`` when it does not say."""
         return self.coordinator.data.art_mode
 
     async def async_turn_on(self, **kwargs: bool) -> None:  # noqa: ARG002 -- part of the signature Home Assistant calls

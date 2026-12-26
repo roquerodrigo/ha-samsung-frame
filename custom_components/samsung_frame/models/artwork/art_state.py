@@ -7,5 +7,5 @@ from dataclasses import dataclass
 class SamsungFrameArtState:
     """Art mode status and the artwork currently selected on the TV."""
 
-    art_mode: bool
+    art_mode: bool | None
     current_artwork_id: str | None

@@ -30,6 +30,9 @@ _COMMUNICATION_ERRORS: tuple[type[Exception], ...] = (
 _RESPONSE_ERRORS: tuple[type[Exception], ...] = (
     samsung_exceptions.ResponseError,
     samsung_exceptions.MessageError,
+    # The library asserts and reads the answers of the TV without checking them.
+    AssertionError,
+    AttributeError,
     KeyError,
     TypeError,
     ValueError,
@@ -51,26 +54,35 @@ def translated_errors(action: str, *, pairing: bool = False) -> Iterator[None]:
 
     Outside pairing, a channel timeout means the TV no longer accepts the
     stored token, which only a new pairing fixes.
+
+    The upstream error is not chained: its text may hold the URL of the channel,
+    pairing token included, and the traceback would print it.
     """
     try:
         yield
-    except samsung_exceptions.UnauthorizedError as exception:
+    except samsung_exceptions.UnauthorizedError:
         msg = f"Failed to {action}: the TV refused the connection"
-        raise SamsungFrameApiClientAuthenticationError(msg) from exception
+        raise SamsungFrameApiClientAuthenticationError(msg) from None
     except samsung_exceptions.ConnectionFailure as exception:
         if is_channel_timeout(exception) and not pairing:
             msg = f"Failed to {action}: the TV no longer accepts the pairing"
-            raise SamsungFrameApiClientAuthenticationError(msg) from exception
-        msg = f"Failed to {action}: {_sanitized_error_text(exception)}"
-        raise SamsungFrameApiClientCommunicationError(msg) from exception
+            raise SamsungFrameApiClientAuthenticationError(msg) from None
+        msg = f"Failed to {action}: {_describe(exception)}"
+        raise SamsungFrameApiClientCommunicationError(msg) from None
     except _COMMUNICATION_ERRORS as exception:
-        msg = f"Failed to {action}: {_sanitized_error_text(exception)}"
-        raise SamsungFrameApiClientCommunicationError(msg) from exception
+        msg = f"Failed to {action}: {_describe(exception)}"
+        raise SamsungFrameApiClientCommunicationError(msg) from None
     except _RESPONSE_ERRORS as exception:
-        msg = f"Failed to {action}: {_sanitized_error_text(exception)}"
-        raise SamsungFrameApiClientError(msg) from exception
+        msg = f"Failed to {action}: {_describe(exception)}"
+        raise SamsungFrameApiClientError(msg) from None
 
 
-def _sanitized_error_text(exception: BaseException) -> str:
-    """Strip the pairing token from upstream error text before it reaches the log."""
-    return _TOKEN_QUERY.sub("token=<redacted>", str(exception))
+def _describe(exception: Exception) -> str:
+    """Return the cause without the pairing token or the address of the TV."""
+    if isinstance(exception, requests.RequestException):
+        return type(exception).__name__
+    if exception.args and isinstance(exception.args[0], dict):
+        # A whole frame, which may list the paired clients with their tokens.
+        return f"unexpected event {exception.args[0].get('event')}"
+    text = _TOKEN_QUERY.sub("token=<redacted>", str(exception))
+    return text or type(exception).__name__
