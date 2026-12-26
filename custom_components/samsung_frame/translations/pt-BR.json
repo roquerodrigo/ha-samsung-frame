@@ -212,6 +212,9 @@
         "another_tv": {
             "message": "Outra TV responde no endereço configurado."
         },
+        "tv_in_another_entry": {
+            "message": "Outra entrada já controla esta TV. Exclua uma delas."
+        },
         "entry_not_found": {
             "message": "Não existe entrada do Samsung The Frame com o ID {entry_id}."
         },

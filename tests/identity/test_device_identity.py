@@ -110,3 +110,21 @@ async def test_adopt_without_a_registered_device_moves_the_entry(hass, config_en
         replace(DEVICE_INFO, device_id=UPDATED_DEVICE_ID)
     )
     assert config_entry.unique_id == UPDATED_DEVICE_ID
+
+
+async def test_adopt_skips_an_entity_whose_new_id_is_taken(hass, setup_integration):
+    entity_registry = er.async_get(hass)
+    taken = entity_registry.async_get_or_create(
+        "switch", DOMAIN, f"{UPDATED_DEVICE_ID}_art_mode"
+    )
+
+    _identity(hass, setup_integration).async_adopt(
+        replace(DEVICE_INFO, device_id=UPDATED_DEVICE_ID)
+    )
+
+    switch = entity_registry.async_get("switch.living_room_tv_art_mode")
+    assert switch.unique_id == f"{DEVICE_ID}_art_mode"
+    assert entity_registry.async_get(taken.entity_id) == taken
+    sensor = entity_registry.async_get("sensor.living_room_tv_current_artwork")
+    assert sensor.unique_id == f"{UPDATED_DEVICE_ID}_current_artwork"
+    assert setup_integration.unique_id == UPDATED_DEVICE_ID

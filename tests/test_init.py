@@ -6,6 +6,7 @@ import pytest
 from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntryState
 from homeassistant.const import CONF_SCAN_INTERVAL
 from homeassistant.helpers import device_registry as dr
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.samsung_frame import async_remove_config_entry_device
 from custom_components.samsung_frame.api import (
@@ -182,3 +183,31 @@ async def test_a_failed_setup_closes_the_client(
     config_entry.add_to_hass(hass)
     await hass.config_entries.async_setup(config_entry.entry_id)
     mock_api_client.async_close.assert_awaited_once()
+
+
+async def test_setup_stops_when_another_entry_has_the_tv(
+    hass, setup_integration, mock_api_client
+):
+    """The TV was added again after a firmware update changed its identifier."""
+    MockConfigEntry(domain=DOMAIN, unique_id="new-id").add_to_hass(hass)
+    mock_api_client.async_get_device_info.return_value = replace(
+        DEVICE_INFO, device_id="new-id"
+    )
+    await hass.config_entries.async_reload(setup_integration.entry_id)
+    assert setup_integration.state is ConfigEntryState.SETUP_ERROR
+    assert setup_integration.error_reason_translation_key == "tv_in_another_entry"
+    assert setup_integration.unique_id == DEVICE_ID
+
+
+async def test_devices_of_an_unloaded_entry_can_be_removed(hass, setup_integration):
+    registry = dr.async_get(hass)
+    stale = registry.async_get_or_create(
+        config_entry_id=setup_integration.entry_id,
+        identifiers={(DOMAIN, "device-that-went-away")},
+    )
+    tv = registry.async_get_device_by_identifier(
+        (DOMAIN, DEVICE_ID), setup_integration.entry_id
+    )
+    await hass.config_entries.async_unload(setup_integration.entry_id)
+    assert await async_remove_config_entry_device(hass, setup_integration, stale)
+    assert not await async_remove_config_entry_device(hass, setup_integration, tv)

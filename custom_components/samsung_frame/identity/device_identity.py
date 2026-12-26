@@ -42,6 +42,14 @@ class SamsungFrameDeviceIdentity:
         )
 
     @callback
+    def is_taken(self, device_info: SamsungFrameDeviceInfo) -> bool:
+        """Return whether another entry was set up with the current id of the TV."""
+        other = self._hass.config_entries.async_entry_for_domain_unique_id(
+            DOMAIN, device_info.device_id
+        )
+        return other is not None and other.entry_id != self._entry.entry_id
+
+    @callback
     def async_adopt(self, device_info: SamsungFrameDeviceInfo) -> None:
         """Move the entry, its device and its entities to the current id."""
         previous_id = self._entry.unique_id
@@ -63,20 +71,18 @@ class SamsungFrameDeviceIdentity:
         for entity in er.async_entries_for_config_entry(
             entity_registry, self._entry.entry_id
         ):
-            if entity.unique_id.startswith(previous_prefix):
-                entity_registry.async_update_entity(
-                    entity.entity_id,
-                    new_unique_id=f"{current_id}_"
-                    + entity.unique_id.removeprefix(previous_prefix),
-                )
+            if not entity.unique_id.startswith(previous_prefix):
+                continue
+            unique_id = f"{current_id}_{entity.unique_id.removeprefix(previous_prefix)}"
+            if entity_registry.async_get_entity_id(entity.domain, DOMAIN, unique_id):
+                LOGGER.warning("Kept %s: its new id is taken", entity.entity_id)
+                continue
+            entity_registry.async_update_entity(
+                entity.entity_id, new_unique_id=unique_id
+            )
 
         self._hass.config_entries.async_update_entry(self._entry, unique_id=current_id)
-        LOGGER.info(
-            "The TV now identifies itself as %s instead of %s; moved %s to it",
-            current_id,
-            previous_id,
-            self._entry.title,
-        )
+        LOGGER.info("The TV changed its identifier; moved its entry to the new one")
 
     def _registered_mac(self) -> str | None:
         device = dr.async_get(self._hass).async_get_device_by_identifier(
